@@ -1,0 +1,47 @@
+:root {
+  --m-press: 140ms;
+  --m-fast: 120ms; --m-exit: 80ms;
+  --m-base: 200ms;
+  --m-slow: 320ms;
+  --m-ease: cubic-bezier(.2, .8, .2, 1);
+  --m-drawer: cubic-bezier(.32, .72, 0, 1);
+}
+
+:where(button, .btn, .bk-pill, .chip-btn, .mn-wbtn, .np-btn, #pb-play, svg[onclick]) {
+  transition: scale var(--m-press) var(--m-ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, .btn, .bk-pill, .chip-btn, .mn-wbtn, .np-btn, #pb-play, svg[onclick]):not(:disabled):active {
+    scale: .97;
+  }
+  .tab-plgroup:not(:has(button:active)):active { scale: .97; }
+}
+
+:where(.u-btn) { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+[role="button"]:focus-visible,
+button:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+
+.ov-back { position: fixed; inset: 0; z-index: 60; }
+.ov-layer > .c-pop { animation: ov-in var(--m-fast) var(--m-ease); }
+.ov-layer > .ov-still { animation: none; }
+.ov-layer.closing > .c-pop { animation: ov-out var(--m-exit) var(--m-ease) forwards; }
+@keyframes ov-in { from { opacity: 0; scale: var(--ov-from, 1); } }
+@keyframes ov-out { to { opacity: 0; scale: var(--ov-from, 1); } }
+@media (prefers-reduced-motion: no-preference) { .ov-layer { --ov-from: .98; } }
+
+.toast { animation: toast-in 220ms var(--m-ease); }
+.toast.closing { animation: toast-out var(--m-fast) var(--m-ease) forwards; }
+@keyframes toast-in { from { opacity: 0; translate: 0 var(--toast-y, 0); } }
+@keyframes toast-out { to { opacity: 0; translate: 0 var(--toast-y, 0); } }
+@media (prefers-reduced-motion: no-preference) { .toast { --toast-y: -6px; } #flash-note { --toast-y: 8px; } }
+
+.ov-host .bk-modal-mask { position: fixed; background: rgba(0, 0, 0, .32); }
+.ov-dlg > * { animation: ov-fade var(--m-base) var(--m-ease); }
+.ov-dlg > * > * { animation: ov-zoom var(--m-base) var(--m-ease); }
+.ov-dlg > .ov-swap, .ov-dlg > .ov-still, .ov-dlg > .ov-still > * { animation: none; }
+.ov-dlg.closing > * { animation: ov-fade-out var(--m-fast) var(--m-ease) forwards; }
+.ov-dlg.closing > * > * { animation: ov-zoom-out var(--m-fast) var(--m-ease) forwards; }
+@keyframes ov-fade { from { opacity: 0; } }
+@keyframes ov-fade-out { to { opacity: 0; } }
+@keyframes ov-zoom { from { scale: var(--ov-from, 1); } }
+@keyframes ov-zoom-out { to { scale: var(--ov-from, 1); } }

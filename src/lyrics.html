@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>桌面歌词</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
+    body { font-family: var(--u-font, "Source Han Serif SC", "Noto Serif SC", "Songti SC", "SimSun", serif); }
+    #wrap {
+      height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 10px 32px; position: relative;
+    }
+    #wrap:hover #bar { opacity: 1; }
+    .locked #bar { display: none; }
+    .txt { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+    .txt.old { position: absolute; left: 32px; right: 32px; top: 50%; width: auto; transform: translateY(-50%); pointer-events: none; }
+    .cur, .nx { max-width: 100%; text-align: center; overflow-wrap: anywhere; text-wrap: balance; }
+    .cur { font-size: var(--sz, 30px); font-weight: 700; line-height: 1.2; color: var(--u-accent, #A63D2A); }
+    .nx { font-family: var(--u-font, "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif); font-size: calc(var(--sz, 30px) / 2); color: rgba(42,38,34,.8); }
+    #bar {
+      position: absolute; top: 6px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity .2s;
+    }
+    .btn {
+      width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+      border-radius: 6px; color: rgba(42,38,34,.6); cursor: pointer; background: rgba(253,251,246,.55);
+    }
+    .btn:hover { background: rgba(253,251,246,.85); color: var(--u-accent, #A63D2A); }
+    html[data-dark="1"] .btn { color: #EDE7DA; background: rgba(27,24,21,.72); }
+    html[data-dark="1"] .btn:hover { background: rgba(27,24,21,.92); color: #FFFFFF; }
+  </style>
+</head>
+<body>
+  <div id="wrap" data-tauri-drag-region>
+    <div id="bar">
+      <div class="btn" id="lock" onmousedown="event.stopPropagation()"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.3" fill="none"><rect x="2.5" y="5.5" width="7" height="4.5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/></svg></div>
+      <div class="btn" id="hide" title="隐藏" onmousedown="event.stopPropagation()"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.3" fill="none"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg></div>
+    </div>
+    <div class="txt" id="txt" data-tauri-drag-region>
+      <div class="cur" id="cur" data-tauri-drag-region>MPDeck</div>
+      <div class="nx" id="nx" data-tauri-drag-region></div>
+    </div>
+  </div>
+  <script src="core/theme.js"></script>
+  <script src="lyrics.js"></script>
+</body>
+</html>

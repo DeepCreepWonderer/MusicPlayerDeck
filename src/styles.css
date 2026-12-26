@@ -1,0 +1,4 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+img { display: block; -webkit-user-drag: none; user-drag: none; }
+input { font-family: inherit; }

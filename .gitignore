@@ -1,0 +1,12 @@
+.rollback/
+src-tauri/target/
+src-tauri/gen/schemas/
+node_modules/
+*.exe
+.claude/
+.mcp.json
+.projectlinks/
+CLAUDE.md
+STATUS.md
+TestSongs/
+Showcase songs/

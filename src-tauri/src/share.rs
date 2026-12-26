@@ -1,0 +1,350 @@
+use crate::lyrics::decode_text;
+use std::path::{Component, Path, PathBuf, Prefix};
+
+const M3U_MAX_BYTES: u64 = 4 * 1024 * 1024;
+const LOOK_MAX_BYTES: u64 = 60 * 1024 * 1024;
+
+fn has_ext(p: &Path, exts: &[&str]) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+fn read_capped(p: &Path, max: u64) -> Result<Vec<u8>, String> {
+    let meta = std::fs::metadata(p).map_err(|_| "读不到这个文件")?;
+    if meta.len() > max {
+        return Err("文件太大".into());
+    }
+    std::fs::read(p).map_err(|_| "读不到这个文件".into())
+}
+
+fn write_atomic(p: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut tmp = p.as_os_str().to_owned();
+    tmp.push(".tmp");
+    if std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, p)).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("保存失败".into());
+    }
+    Ok(())
+}
+
+fn unc_server(p: &Path) -> Result<Option<String>, ()> {
+    match p.components().next() {
+        Some(Component::Prefix(x)) => match x.kind() {
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => Ok(None),
+            Prefix::UNC(s, _) | Prefix::VerbatimUNC(s, _) => Ok(Some(s.to_string_lossy().to_lowercase())),
+            _ => Err(()),
+        },
+        _ => Ok(None),
+    }
+}
+
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct M3u {
+    name: String,
+    paths: Vec<String>,
+    missing: usize,
+}
+
+fn parse_m3u(file: &Path, text: &str, known: &[PathBuf]) -> M3u {
+    let base = file.parent().unwrap_or(Path::new(""));
+    let servers: Vec<String> =
+        known.iter().map(PathBuf::as_path).chain([base]).filter_map(|p| unc_server(p).ok().flatten()).collect();
+    let mut out = M3u {
+        name: file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+        paths: Vec::new(),
+        missing: 0,
+    };
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let path = if line.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("file://")) {
+            tauri::Url::parse(line).ok().and_then(|u| u.to_file_path().ok())
+        } else if line.contains("://") {
+            None
+        } else {
+            Some(base.join(line.replace('/', "\\")))
+        };
+        let ok = path.filter(|p| {
+            unc_server(p).is_ok_and(|s| s.is_none_or(|s| servers.contains(&s))) && crate::scan::is_supported(p) && p.is_file()
+        });
+        match ok.and_then(|p| std::path::absolute(p).ok()) {
+            Some(p) => out.paths.push(p.to_string_lossy().into_owned()),
+            None => out.missing += 1,
+        }
+    }
+    out
+}
+
+#[tauri::command(async)]
+pub fn read_m3u(
+    path: String,
+    roots: tauri::State<crate::AuthorizedRoots>,
+    files: tauri::State<crate::AuthorizedFiles>,
+) -> Result<M3u, String> {
+    let p = Path::new(&path);
+    if !has_ext(p, &["m3u", "m3u8"]) {
+        return Err("只支持 M3U 歌单".into());
+    }
+    let text = decode_text(&read_capped(p, M3U_MAX_BYTES)?).map_err(|_| "认不出这个文件的文字编码")?;
+    let mut known = roots.0.lock().unwrap().clone();
+    known.extend(files.0.lock().unwrap().iter().cloned());
+    Ok(parse_m3u(p, &text, &known))
+}
+
+#[derive(serde::Deserialize)]
+pub struct M3uItem {
+    path: String,
+    title: String,
+    artist: String,
+    ms: u64,
+}
+
+fn m3u_text(items: &[M3uItem]) -> String {
+    let one = |s: &str| s.replace(['\r', '\n'], " ");
+    let mut out = String::from("#EXTM3U\n");
+    for t in items {
+        let sep = if t.artist.is_empty() { "" } else { " - " };
+        out += &format!("#EXTINF:{},{}{}{}\n{}\n", (t.ms + 500) / 1000, one(&t.artist), sep, one(&t.title), t.path);
+    }
+    out
+}
+
+#[tauri::command(async)]
+pub fn save_m3u(path: String, items: Vec<M3uItem>) -> Result<(), String> {
+    let p = Path::new(&path);
+    if !has_ext(p, &["m3u8"]) {
+        return Err("文件名要以 .m3u8 结尾".into());
+    }
+    write_atomic(p, m3u_text(&items).as_bytes())
+}
+
+fn read_look_file(p: &Path) -> Result<serde_json::Value, String> {
+    if !has_ext(p, &["mpdeck"]) {
+        return Err("只支持 MPDeck 布局文件".into());
+    }
+    let v: serde_json::Value =
+        serde_json::from_slice(&read_capped(p, LOOK_MAX_BYTES)?).map_err(|_| "这不是有效的布局文件")?;
+    if v["kind"] != "mpdeck-look" {
+        return Err("这不是有效的布局文件".into());
+    }
+    Ok(v)
+}
+
+pub fn look_image(p: &Path, slot: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    let v = read_look_file(p)?;
+    let b64 = v["images"][slot].as_str().ok_or("这不是有效的图片")?;
+    base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "这不是有效的图片".into())
+}
+
+#[tauri::command(async)]
+pub fn read_look(path: String) -> Result<serde_json::Value, String> {
+    let mut v = read_look_file(Path::new(&path))?;
+    let has: Vec<&str> = ["bg", "label"].into_iter().filter(|s| v["images"][*s].is_string()).collect();
+    v["images"] = serde_json::json!(has);
+    Ok(v)
+}
+
+#[tauri::command(async)]
+pub fn save_look(app: tauri::AppHandle, path: String, mut look: serde_json::Value, images: Vec<String>) -> Result<(), String> {
+    use base64::Engine;
+    let p = Path::new(&path);
+    if !has_ext(p, &["mpdeck"]) {
+        return Err("文件名要以 .mpdeck 结尾".into());
+    }
+    if !look.is_object() {
+        return Err("保存失败".into());
+    }
+    look["kind"] = "mpdeck-look".into();
+    look["images"] = serde_json::json!({});
+    for slot in &images {
+        let file = crate::deck_image_file(&app, slot)?;
+        let bytes = std::fs::read(file).map_err(|_| "读不到已保存的图片")?;
+        look["images"][slot.as_str()] = base64::engine::general_purpose::STANDARD.encode(bytes).into();
+    }
+    write_atomic(p, &serde_json::to_vec(&look).map_err(|_| "保存失败")?)
+}
+
+const PNG_HEAD: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+fn shot_scale(w: u32, h: u32, dpr: f64) -> f64 {
+    (3840.0 / (f64::from(w.max(h)) * dpr)).clamp(1.0, 4.0)
+}
+
+fn png_bytes(b64: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "截图失败")?;
+    if !bytes.starts_with(PNG_HEAD) {
+        return Err("截图失败".into());
+    }
+    Ok(bytes)
+}
+
+#[cfg(windows)]
+unsafe fn cover_window(owner: windows::Win32::Foundation::HWND) -> isize {
+    use windows::core::w;
+    use windows::Win32::Foundation::{COLORREF, POINT, RECT, SIZE};
+    use windows::Win32::Graphics::{Dwm::DwmFlush, Gdi::*};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let (mut rc, mut at) = (RECT::default(), POINT::default());
+    if GetForegroundWindow() != owner || IsIconic(owner).as_bool() || GetClientRect(owner, &mut rc).is_err() || !ClientToScreen(owner, &mut at).as_bool() {
+        return 0;
+    }
+    let size = SIZE { cx: rc.right, cy: rc.bottom };
+    let screen = GetDC(None);
+    let mem = CreateCompatibleDC(Some(screen));
+    let bmp = CreateCompatibleBitmap(screen, size.cx, size.cy);
+    let old = SelectObject(mem, bmp.into());
+    let mut cover = 0;
+    if BitBlt(mem, 0, 0, size.cx, size.cy, Some(screen), at.x, at.y, SRCCOPY).is_ok() {
+        let style = WS_POPUP | WINDOW_STYLE(0x100);
+        let ex = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        if let Ok(h) = CreateWindowExW(ex, w!("STATIC"), None, style, at.x, at.y, size.cx, size.cy, Some(owner), None, None, None) {
+            if UpdateLayeredWindow(h, None, Some(&at), Some(&size), Some(mem), Some(&POINT::default()), COLORREF(0), None, ULW_OPAQUE).is_ok() {
+                let _ = ShowWindow(h, SW_SHOWNA);
+                let _ = DwmFlush();
+                cover = h.0 as isize;
+            } else {
+                let _ = DestroyWindow(h);
+            }
+        }
+    }
+    SelectObject(mem, old);
+    let _ = DeleteObject(bmp.into());
+    let _ = DeleteDC(mem);
+    ReleaseDC(None, screen);
+    cover
+}
+
+#[cfg(windows)]
+fn capture_png(win: &tauri::WebviewWindow, params: String) -> Result<String, String> {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows::core::HSTRING;
+    use std::sync::{atomic::{AtomicIsize, Ordering::SeqCst}, Arc};
+    let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
+    let owner = win.hwnd().map_err(|_| "截图失败")?.0 as isize;
+    let cover = Arc::new(AtomicIsize::new(0));
+    let made = cover.clone();
+    win.with_webview(move |webview| unsafe {
+        made.store(cover_window(windows::Win32::Foundation::HWND(owner as _)), SeqCst);
+        let done = tx.clone();
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, json| {
+            let _ = done.send(hr.is_ok().then_some(json));
+            Ok(())
+        }));
+        let called = webview.controller().CoreWebView2().and_then(|core| {
+            core.CallDevToolsProtocolMethod(&HSTRING::from("Page.captureScreenshot"), &HSTRING::from(params), &handler)
+        });
+        if called.is_err() {
+            let _ = tx.send(None);
+        }
+    })
+    .map_err(|_| "截图失败")?;
+    let got = rx.recv_timeout(std::time::Duration::from_secs(15));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let _ = win.run_on_main_thread(move || unsafe {
+        let h = cover.load(SeqCst);
+        if h != 0 {
+            let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(windows::Win32::Foundation::HWND(h as _));
+        }
+    });
+    let json = got.map_err(|_| "截图超时")?.ok_or("截图失败")?;
+    let v: serde_json::Value = serde_json::from_str(&json).map_err(|_| "截图失败")?;
+    v["data"].as_str().map(str::to_owned).ok_or_else(|| "截图失败".into())
+}
+
+#[cfg(not(windows))]
+fn capture_png(_: &tauri::WebviewWindow, _: String) -> Result<String, String> {
+    Err("截图失败".into())
+}
+
+#[tauri::command(async)]
+pub fn deck_shot(app: tauri::AppHandle, width: u32, height: u32) -> Result<tauri::ipc::Response, String> {
+    use tauri::Manager;
+    let size = 100..=16384;
+    if !size.contains(&width) || !size.contains(&height) {
+        return Err("截图失败".into());
+    }
+    let win = app.get_webview_window("main").ok_or("截图失败")?;
+    let dpr = (f64::from(win.inner_size().map_err(|_| "截图失败")?.width) / f64::from(width)).max(1.0);
+    let params = serde_json::json!({
+        "format": "png",
+        "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": shot_scale(width, height, dpr) },
+    });
+    Ok(tauri::ipc::Response::new(png_bytes(&capture_png(&win, params.to_string())?)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::TempDir;
+
+    #[test]
+    fn m3u_round_trip_keeps_order_and_counts_missing() {
+        let dir = TempDir::new("m3u");
+        let sub = dir.path().join("专辑");
+        std::fs::create_dir_all(&sub).unwrap();
+        let (a, b) = (sub.join("b 歌.mp3"), dir.path().join("a#1.flac"));
+        std::fs::write(&a, b"x").unwrap();
+        std::fs::write(&b, b"x").unwrap();
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        let item = |p: String, title: &str, artist: &str| M3uItem { path: p, title: title.into(), artist: artist.into(), ms: 61_600 };
+        let gone = s(&dir.path().join("gone.mp3"));
+        let text = m3u_text(&[item(s(&a), "两\r\n行", "歌手"), item(gone, "x", ""), item(s(&b), "y", "")]);
+        assert!(text.contains("#EXTINF:62,歌手 - 两  行\n"));
+        let file = dir.path().join("我的.m3u8");
+        let got = parse_m3u(&file, &text, &[]);
+        assert_eq!(got, M3u { name: "我的".into(), paths: vec![s(&a), s(&b)], missing: 1 });
+    }
+
+    #[test]
+    fn m3u_reads_relative_url_bom_and_gbk_lines() {
+        let dir = TempDir::new("m3uenc");
+        let song = dir.path().join("歌.mp3");
+        std::fs::write(&song, b"x").unwrap();
+        let file = dir.path().join("lists").join("l.m3u");
+        let want = song.to_string_lossy().into_owned();
+        let url = tauri::Url::from_file_path(&song).unwrap();
+        let text = format!("../歌.mp3\r\n{url}\r\nhttp://x/y.mp3\r\n..\\list.txt\r\n");
+        let mut bom = b"\xEF\xBB\xBF".to_vec();
+        bom.extend(text.as_bytes());
+        let gbk = encoding_rs::GB18030.encode(&text).0.into_owned();
+        for bytes in [bom, gbk] {
+            let got = parse_m3u(&file, &decode_text(&bytes).ok().unwrap(), &[]);
+            assert_eq!((got.paths, got.missing), (vec![want.clone(), want.clone()], 2));
+        }
+    }
+
+    #[test]
+    fn unknown_servers_are_never_contacted() {
+        assert_eq!(unc_server(Path::new(r"\\NAS\music\a.mp3")), Ok(Some("nas".into())));
+        assert_eq!(unc_server(Path::new(r"\\?\UNC\nas\music\a.mp3")), Ok(Some("nas".into())));
+        assert_eq!(unc_server(Path::new(r"C:\a.mp3")), Ok(None));
+        assert!(unc_server(Path::new(r"\\.\pipe\a.mp3")).is_err());
+        let t = std::time::Instant::now();
+        let got = parse_m3u(Path::new(r"C:\l.m3u"), "//evil.invalid/s/a.mp3\nfile://evil.invalid/s/a.mp3\n", &[]);
+        assert_eq!((got.paths.len(), got.missing), (0, 2));
+        assert!(t.elapsed().as_millis() < 500);
+    }
+
+    #[test]
+    fn look_file_checks_kind_and_returns_its_image() {
+        let dir = TempDir::new("look");
+        let f = dir.path().join("a.mpdeck");
+        std::fs::write(&f, br#"{"kind":"mpdeck-look","images":{"bg":"aGk="}}"#).unwrap();
+        assert_eq!(look_image(&f, "bg").unwrap(), b"hi");
+        assert!(look_image(&f, "label").is_err());
+        assert_eq!(read_look(f.to_string_lossy().into_owned()).unwrap()["images"], serde_json::json!(["bg"]));
+        std::fs::write(&f, b"{}").unwrap();
+        assert!(read_look_file(&f).is_err());
+        assert!(read_look_file(&dir.path().join("a.json")).is_err());
+    }
+
+    #[test]
+    fn shot_scales_to_the_long_edge_and_only_returns_png() {
+        assert_eq!(shot_scale(1920, 1080, 1.0), 2.0);
+        assert_eq!(shot_scale(960, 540, 2.0), 2.0);
+        assert_eq!(shot_scale(2560, 1440, 2.0), 1.0);
+        assert_eq!(shot_scale(600, 400, 1.0), 4.0);
+        assert!(png_bytes("aGk=").is_err());
+        assert!(png_bytes("%%").is_err());
+        assert_eq!(png_bytes("iVBORw0KGgo=").unwrap(), PNG_HEAD);
+    }
+}
