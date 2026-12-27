@@ -269,7 +269,7 @@ function bkBoardView() {
     <div class="bd-foot${S.settings.lang === 'en' ? ' bd-en' : ''}">
       <div class="bd-ttl"><h2 translate="no">${esc(boardPageTitle(page.name))}</h2><span>${i + 1} / ${list.length}</span></div>
       <div class="bd-tls">
-        <button type="button" class="bd-btn bd-icon" data-fk="bd:lyric" onclick="A.openNow()" aria-label="歌词" title="歌词">${bkBdIc('lyric')}</button>
+        <button type="button" class="bd-btn bd-icon" data-fk="bd:lyric" onclick="S.view==='now'?A.go('board'):A.openNow()" aria-expanded="${S.view === 'now'}" aria-label="歌词" title="歌词">${bkBdIc('lyric')}</button>
         <button type="button" class="bd-btn" data-fk="bd:lib" onclick="bkShelfOpen()" aria-label="乐库" title="乐库">${bkBdIc('lib')}<span>乐库</span></button>
         <button type="button" class="bd-btn bd-icon" data-fk="bd:queue" onclick="A.openQueue()" aria-label="队列" title="队列">${bkBdIc('queue')}</button>
         <button type="button" class="bd-btn bd-icon" data-fk="bd:vol" data-vbtn onclick="bkFootPop('vol', this)" aria-haspopup="dialog" aria-expanded="${bkFootOpen('vol')}" aria-label="音量" title="音量">${S.volume === 0 ? BK_ICON.volumeMute : BK_ICON.volume}</button>
