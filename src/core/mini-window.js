@@ -34,7 +34,7 @@ async function setMiniSize(v) {
   try { await miniFit(); } catch (e) { console.error(e); } finally { miniBusy = false; }
 }
 async function openMini() {
-  if (miniBusy || S.mini) return;
+  if (miniBusy || S.mini || S.side.on) return;
   miniBusy = true;
   try {
     await captureWinSize();
@@ -52,16 +52,17 @@ async function openMini() {
   } finally { miniBusy = false; }
 }
 async function _miniTopCheck() {
-  if (!S.mini || miniBusy) return;
+  if (!(S.mini || S.side.on) || miniBusy) return;
+  if (S.side.on) await sideRefit();
   let fs = false;
   try { fs = await invoke('foreground_fullscreen'); } catch (e) { }
-  if (!S.mini || miniBusy || !!fs === S._miniHidden) return;
+  if (!(S.mini || S.side.on) || miniBusy || !!fs === S._miniHidden) return;
   S._miniHidden = !!fs;
   uiSleepSync();
   const prev = miniTopFade;
   miniTopFade = (async () => {
     await prev;
-    if (!fs) try { await win.setAlwaysOnTop(true); } catch (e) { }
+    if (!fs) try { await win.setAlwaysOnTop(S.mini || S.side.top); } catch (e) { }
     await invoke('window_fade', { hide: !!fs });
   })().catch(() => { });
 }
@@ -87,6 +88,120 @@ async function exitMini() {
     });
   } finally { miniBusy = false; }
 }
+const sideMonitorAt = (list, p) => p && p.x != null && list.find(m =>
+  p.x + 40 >= m.position.x && p.x + 40 < m.position.x + m.size.width && p.y + 20 >= m.position.y && p.y + 20 < m.position.y + m.size.height);
+const sideListKey = list => list.map(m => [m.position.x, m.position.y, m.workArea.size.width, m.workArea.size.height, m.scaleFactor].join()).join('|');
+let _sideList = '', _sideTick = 0;
+async function sideFit(pick) {
+  const list = await TAURI.window.availableMonitors();
+  _sideList = sideListKey(list);
+  const kept = sideMonitorAt(pick ? [pick] : list, S.side);
+  const m = pick || kept || await TAURI.window.primaryMonitor() || list[0];
+  if (!m) return;
+  const { position: at, size: area } = m.workArea, sz = sideSize(S.side.ratio, S.side.size, area, m.scaleFactor);
+  const P = TAURI.window.PhysicalPosition;
+  await win.setPosition(kept ? new P(S.side.x, S.side.y) : new P(at.x + Math.max(0, Math.round((area.width - sz.width) / 2)), at.y + Math.max(0, Math.round((area.height - sz.height) / 2))));
+  await win.setSize(new TAURI.window.PhysicalSize(sz.width, sz.height));
+  await winIntoArea(m.workArea);
+}
+async function captureSidePos() {
+  if (!S.side.on || miniBusy) return;
+  try { if (await win.isMinimized()) return; const { x, y } = await win.outerPosition(); Object.assign(S.side, { x, y }); } catch (e) { console.error(e); }
+}
+async function sideApply(pick) {
+  document.documentElement.classList.add('bd-sidewin');
+  await win.setMinSize(null);
+  await win.setResizable(false);
+  await sideFit(pick);
+  await win.setAlwaysOnTop(S.side.top);
+}
+function sideWatch() {
+  if (S._miniTimer) clearInterval(S._miniTimer);
+  S._miniTimer = setInterval(() => A._miniTopCheck(), 400);
+}
+async function openSide(ratio, pick) {
+  if (miniBusy || S.mini || !BOARD_SHARE[ratio]) return;
+  if (S.side.on) return sideSet({ ratio });
+  S.addMenu = { open: false }; S.sidePick = null;
+  miniBusy = true;
+  try {
+    if (!pick) {
+      const list = await TAURI.window.availableMonitors();
+      if (list.length > 1) { S.sidePick = { ratio, list, primary: await TAURI.window.primaryMonitor() }; render(); return; }
+      pick = list[0];
+    }
+    const max = await win.isMaximized();
+    if (max) await win.unmaximize();
+    else await captureWinSize();
+    const { x, y } = await win.outerPosition();
+    S.side.from = { x, y, max };
+    await miniSwitch(async () => {
+      Object.assign(S.side, { on: true, ratio });
+      sideBoard(); renderNow();
+      await sideApply(pick);
+    });
+    await win.outerPosition().then(p => Object.assign(S.side, { x: p.x, y: p.y }));
+    sideWatch(); saveSession();
+  } catch (e) { noteErr(e); }
+  finally { miniBusy = false; }
+}
+async function restoreSide() {
+  if (!S.side.on || miniBusy) return;
+  miniBusy = true;
+  try {
+    await miniSwitch(async () => { sideBoard(); renderNow(); await sideApply(); });
+    sideWatch();
+  } catch (e) { noteErr(e); }
+  finally { miniBusy = false; }
+}
+function sideBoard() {
+  S.view = 'board'; S.boardEdit = false; S.boardAdd = null; S.boardSel = null; S.boardLayouts = false; S.boardConfirm = null;
+  S.addMenu = { open: false }; S.eqOpen = false; S.queueOpen = false;
+}
+async function sideSet(patch) {
+  if (miniBusy || !S.side.on) return;
+  miniBusy = true;
+  try {
+    await win.outerPosition().then(p => Object.assign(S.side, { x: p.x, y: p.y }));
+    Object.assign(S.side, patch); renderNow();
+    if (patch.ratio || patch.size) await sideFit();
+    await win.setAlwaysOnTop(S.side.top);
+    await win.outerPosition().then(p => Object.assign(S.side, { x: p.x, y: p.y }));
+    saveSession();
+  } catch (e) { noteErr(e); }
+  finally { miniBusy = false; }
+}
+async function exitSide() {
+  if (miniBusy || !S.side.on) return;
+  miniBusy = true;
+  try {
+    try { if (!await win.isMinimized()) { const { x, y } = await win.outerPosition(); Object.assign(S.side, { x, y }); } } catch (e) { console.error(e); }
+    if (S._miniTimer) { clearInterval(S._miniTimer); S._miniTimer = null; }
+    await miniSwitch(async () => {
+      S.side.on = false;
+      document.documentElement.classList.remove('bd-sidewin');
+      renderNow();
+      const L = TAURI.window.LogicalSize, n = S._normSize || { w: 1180, h: 740 }, from = S.side.from;
+      await win.setAlwaysOnTop(false);
+      await win.setResizable(true);
+      if (from) await win.setPosition(new TAURI.window.PhysicalPosition(from.x, from.y));
+      await win.setSize(new L(n.w, n.h));
+      await win.setMinSize(new L(MIN_WIN_W, MIN_WIN_H));
+      const m = sideMonitorAt(await TAURI.window.availableMonitors(), from) || await TAURI.window.primaryMonitor();
+      if (m) await winIntoArea(m.workArea);
+      if (from?.max) await win.maximize();
+    });
+    saveSession();
+  } finally { miniBusy = false; }
+}
+async function sideRefit() {
+  if (++_sideTick % 8 || miniBusy || !S.side.on) return;
+  try {
+    if (sideListKey(await TAURI.window.availableMonitors()) === _sideList) return;
+    await sideSet({ size: S.side.size });
+  } catch (e) { console.error(e); }
+}
+
 async function winIntoArea({ position: at, size: max }) {
   try {
     const [outer, pos, size] = await Promise.all([win.outerPosition(), win.innerPosition(), win.innerSize()]);

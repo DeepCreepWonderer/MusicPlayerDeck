@@ -79,7 +79,7 @@ function bkDarkSync() {
   } catch (e) { }
 })();
 const bkStageOn = () => !S.mini;
-const bkPanelOn = () => !S.mini && S.view !== 'board';
+const bkPanelOn = () => !S.mini && !S.side.on && S.view !== 'board';
 function bkPanelHtml() {
   return `<aside class="bd-pan${S.view === 'look' ? ' bd-lk' : ''}" id="bk-pan"><button type="button" class="icon-btn bd-x" data-fk="pan:close" onclick="${S.view === 'look' ? 'bkLookClose()' : "A.go('board')"}" aria-label="回到唱台" title="回到唱台">${BK_ICON.close}</button>${bkMainHtml()}</aside>`;
 }
@@ -89,7 +89,7 @@ function bkViewHtml() {
   if (S.mini) return bkMiniView();
   const { theme, accent } = document.documentElement.dataset;
   if (S.view !== 'board') { S.boardEdit = false; S.boardAdd = null; S.boardConfirm = null; S.boardSel = null; S.boardLayouts = false; }
-  return cShell('app-frame desk c-bk c-wide c-board nobar', ` data-theme="${theme}" data-accent="${accent}"`,
+  return cShell('app-frame desk c-bk c-wide c-board nobar' + (S.side.on ? ' bd-side' : ''), ` data-theme="${theme}" data-accent="${accent}"` + (S.side.on ? ` data-side="${S.side.ratio}"` : ''),
     '<div class="bd-bg" aria-hidden="true"></div>' + bkTitlebar() + bkBoardView() + (bkPanelOn() ? bkPanelHtml() : '') + bkOverlaysHtml());
 }
 
@@ -147,6 +147,7 @@ function bkSyncAttrs(live, fresh) {
 }
 
 function bkRenderView() {
+  if (S.side.on && S._miniTimer && !miniBusy && (S.view !== 'board' || S.boardLayouts || S.eqOpen || S.queueOpen)) A.exitSide();
   if (!S.mini && _bkLastView === 'board' && S.view !== 'board') _bkHomeKey = document.activeElement?.dataset?.fk || '';
   if (!S.mini && (_bkLastView === 'board' || _bkLastView === 'shelf') && !['board', 'shelf', 'playlists', 'search'].includes(S.view)) {
     _bkPanFrom = _bkLastView;
@@ -187,7 +188,7 @@ function bkRenderView() {
   attachDrags();
   if (bkStageOn()) {
     const cv = app.querySelector('.bd-canvas');
-    if (cv?.clientWidth && boardFixRot(boardCanvas())) cv.querySelectorAll('.bd-item').forEach(e => { const it = boardFind(e.dataset.bd); if (it) bdStyle(e, it); });
+    if (!S.side.on && cv?.clientWidth && boardFixRot(boardCanvas())) cv.querySelectorAll('.bd-item').forEach(e => { const it = boardFind(e.dataset.bd); if (it) bdStyle(e, it); });
     bkBoardEditAttach(); bkCanvasMark(); bkBoardLive();
   }
   attachReorder('var(--accent)');
@@ -195,6 +196,7 @@ function bkRenderView() {
   vlMountAll();
   requestAnimationFrame(() => vlMountAll(null, true));
   loadCovers();
+  bkSidePack();
   if (nowPath && !keptLyrics) loadLyrics(nowPath);
   else if (nowPath) bkUpdateLyrics(true);
 
@@ -222,7 +224,8 @@ window.addEventListener('keydown', e => {
   const el = e.target;
   const find = S.view === 'shelf' && el?.dataset?.sk === 'A.search' && !e.isComposing;
   if (el && !find && ((el.tagName === 'INPUT' && el.type !== 'range') || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-  if (S.boardConfirm) A.boardAskCancel();
+  if (S.sidePick) A.sidePickClose();
+  else if (S.boardConfirm) A.boardAskCancel();
   else if (S.boardLayouts) A.boardLayouts(false);
   else if (S.folderConfirm) A.cancelRemoveFolder();
   else if (S.plDelConfirm) A.cancelDeletePlaylist();

@@ -169,7 +169,7 @@ pub fn save_look(app: tauri::AppHandle, path: String, mut look: serde_json::Valu
 const PNG_HEAD: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 fn shot_scale(w: u32, h: u32, dpr: f64) -> f64 {
-    (3840.0 / (f64::from(w.max(h)) * dpr)).clamp(1.0, 4.0)
+    (3840.0 / (f64::from(w.max(h)) * dpr)).clamp(1.0, 8.0)
 }
 
 fn png_bytes(b64: &str) -> Result<Vec<u8>, String> {
@@ -217,6 +217,38 @@ unsafe fn cover_window(owner: windows::Win32::Foundation::HWND) -> isize {
     cover
 }
 
+static COVER: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+#[cfg(windows)]
+fn drop_cover(h: isize) {
+    if h != 0 {
+        unsafe { let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(windows::Win32::Foundation::HWND(h as _)); }
+    }
+}
+
+#[tauri::command]
+pub fn deck_cover(app: tauri::AppHandle, on: bool) {
+    #[cfg(windows)]
+    {
+        use std::sync::atomic::Ordering::SeqCst;
+        use tauri::Manager;
+        drop_cover(COVER.swap(0, SeqCst));
+        let Some(hwnd) = app.get_webview_window("main").filter(|_| on).and_then(|w| w.hwnd().ok()) else { return };
+        let h = unsafe { cover_window(windows::Win32::Foundation::HWND(hwnd.0 as _)) };
+        COVER.store(h, SeqCst);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            let _ = app.run_on_main_thread(move || {
+                if h != 0 && COVER.compare_exchange(h, 0, SeqCst, SeqCst).is_ok() {
+                    drop_cover(h);
+                }
+            });
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = (app, on);
+}
+
 #[cfg(windows)]
 fn capture_png(win: &tauri::WebviewWindow, params: String) -> Result<String, String> {
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
@@ -227,7 +259,9 @@ fn capture_png(win: &tauri::WebviewWindow, params: String) -> Result<String, Str
     let cover = Arc::new(AtomicIsize::new(0));
     let made = cover.clone();
     win.with_webview(move |webview| unsafe {
-        made.store(cover_window(windows::Win32::Foundation::HWND(owner as _)), SeqCst);
+        if COVER.load(SeqCst) == 0 {
+            made.store(cover_window(windows::Win32::Foundation::HWND(owner as _)), SeqCst);
+        }
         let done = tx.clone();
         let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, json| {
             let _ = done.send(hr.is_ok().then_some(json));
@@ -243,12 +277,7 @@ fn capture_png(win: &tauri::WebviewWindow, params: String) -> Result<String, Str
     .map_err(|_| "截图失败")?;
     let got = rx.recv_timeout(std::time::Duration::from_secs(15));
     std::thread::sleep(std::time::Duration::from_millis(100));
-    let _ = win.run_on_main_thread(move || unsafe {
-        let h = cover.load(SeqCst);
-        if h != 0 {
-            let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(windows::Win32::Foundation::HWND(h as _));
-        }
-    });
+    let _ = win.run_on_main_thread(move || drop_cover(cover.load(SeqCst)));
     let json = got.map_err(|_| "截图超时")?.ok_or("截图失败")?;
     let v: serde_json::Value = serde_json::from_str(&json).map_err(|_| "截图失败")?;
     v["data"].as_str().map(str::to_owned).ok_or_else(|| "截图失败".into())
@@ -260,14 +289,14 @@ fn capture_png(_: &tauri::WebviewWindow, _: String) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
-pub fn deck_shot(app: tauri::AppHandle, width: u32, height: u32) -> Result<tauri::ipc::Response, String> {
+pub fn deck_shot(app: tauri::AppHandle, width: u32, height: u32, page: u32) -> Result<tauri::ipc::Response, String> {
     use tauri::Manager;
     let size = 100..=16384;
-    if !size.contains(&width) || !size.contains(&height) {
+    if !size.contains(&width) || !size.contains(&height) || !size.contains(&page) {
         return Err("截图失败".into());
     }
     let win = app.get_webview_window("main").ok_or("截图失败")?;
-    let dpr = (f64::from(win.inner_size().map_err(|_| "截图失败")?.width) / f64::from(width)).max(1.0);
+    let dpr = (f64::from(win.inner_size().map_err(|_| "截图失败")?.width) / f64::from(page)).max(1.0);
     let params = serde_json::json!({
         "format": "png",
         "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": shot_scale(width, height, dpr) },
@@ -348,7 +377,8 @@ mod tests {
         assert_eq!(shot_scale(1920, 1080, 1.0), 2.0);
         assert_eq!(shot_scale(960, 540, 2.0), 2.0);
         assert_eq!(shot_scale(2560, 1440, 2.0), 1.0);
-        assert_eq!(shot_scale(600, 400, 1.0), 4.0);
+        assert_eq!(shot_scale(270, 480, 1.0), 8.0);
+        assert_eq!(shot_scale(300, 200, 1.0), 8.0);
         assert!(png_bytes("aGk=").is_err());
         assert!(png_bytes("%%").is_err());
         assert_eq!(png_bytes("iVBORw0KGgo=").unwrap(), PNG_HEAD);

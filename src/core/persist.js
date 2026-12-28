@@ -63,6 +63,10 @@ async function loadSession() {
   if (w && w.w >= MIN_WIN_W && w.h >= MIN_WIN_H) S._normSize = { w: w.w, h: w.h };
   const m = S._session && S._session.mini;
   if (m && Number.isInteger(m.x) && Number.isInteger(m.y)) S._miniPos = { x: m.x, y: m.y };
+  const d = S._session && S._session.side, xy = v => !!v && Number.isInteger(v.x) && Number.isInteger(v.y);
+  if (d && BOARD_SHARE[d.ratio] && ['s', 'm', 'l'].includes(d.size)) {
+    S.side = { on: d.on === true, ratio: d.ratio, size: d.size, top: d.top === true, ...(xy(d) ? { x: d.x, y: d.y } : { x: null, y: null }), from: xy(d.from) ? { x: d.from.x, y: d.from.y, max: d.from.max === true } : null };
+  }
 }
 async function loadPersist() {
   await loadPrefsFile();

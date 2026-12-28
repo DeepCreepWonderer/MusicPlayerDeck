@@ -6,7 +6,12 @@ const CoreActions = {
   menu(path, e) { const x = e.clientX; const y = e.clientY; S.plMenu = { open: false, id: null }; S.albMenu = { open: false, key: null, x: 0, y: 0 }; S.menu = { open: true, path, x, y }; Overlay.sync(); },
   closeMenu() { S.menu = { open: false, path: null }; Overlay.sync(); },
   winMin: () => win.minimize(), winMax: () => win.toggleMaximize(), winClose: () => win.close(),
-  openMini, _miniTopCheck, exitMini,
+  openMini, _miniTopCheck, exitMini, openSide, exitSide, sideSet,
+  sideNext(k) {
+    const list = k === 'ratio' ? Object.keys(BOARD_SHARE) : ['s', 'm', 'l'];
+    return sideSet(k === 'top' ? { top: !S.side.top } : { [k]: list[(list.indexOf(S.side[k]) + 1) % list.length] });
+  },
+  sidePickClose() { S.sidePick = null; render(); },
   go(v) { S.view = v; clearSel(); render(); },
   editInfo(path) { const t = trackOf(path); if (!t) return; S.menu = { open: false, path: null }; S.edit = { open: true, path, title: t.title || '', artist: t.artist || '', album: t.album || '' }; renderNow(); setTimeout(() => { const i = document.getElementById('editTitle'); if (i) i.focus(); }, 30); },
   editField(f, v) { S.edit[f] = v; },

@@ -1025,17 +1025,25 @@ fn set_crossfeed(on: bool, audio: tauri::State<Audio>) {
 
 #[cfg(windows)]
 #[tauri::command]
-fn foreground_fullscreen() -> bool {
+fn foreground_fullscreen(window: tauri::Window) -> bool {
+    let Ok(own) = window.hwnd() else { return false };
+    let own = own.0 as isize;
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowRect,
+        GetWindowThreadProcessId,
     };
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() || hwnd == GetDesktopWindow() || hwnd == GetShellWindow() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() {
             return false;
         }
         let mut wr = RECT::default();
@@ -1043,6 +1051,10 @@ fn foreground_fullscreen() -> bool {
             return false;
         }
         let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let own = windows::Win32::Foundation::HWND(own as *mut core::ffi::c_void);
+        if MonitorFromWindow(own, MONITOR_DEFAULTTONEAREST) != hmon {
+            return false;
+        }
         let mut mi = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
@@ -1057,7 +1069,7 @@ fn foreground_fullscreen() -> bool {
 
 #[cfg(not(windows))]
 #[tauri::command]
-fn foreground_fullscreen() -> bool {
+fn foreground_fullscreen(_window: tauri::Window) -> bool {
     false
 }
 
@@ -1485,6 +1497,7 @@ fn main() {
             share::read_look,
             share::save_look,
             share::deck_shot,
+            share::deck_cover,
             set_eq_profile,
             confirm_exit
         ])

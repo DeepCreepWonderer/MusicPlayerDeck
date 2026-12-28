@@ -142,11 +142,45 @@ function activeBoard() {
   return S.boards.list.find(b => b.id === S.boards.active) || S.boards.list[0];
 }
 
+const BOARD_SHARE = { '9:16': [9, 16], '1:1': [1, 1], '16:10': [8, 5] };
+const BOARD_SIDE_U = { '9:16': 1.1, '1:1': .62, '16:10': .66 };
+const SIDE_MIN_W = { '9:16': 432, '1:1': 720, '16:10': 800 };
+function sideSize(ratio, size, area, sf) {
+  const [rw, rh] = BOARD_SHARE[ratio], large = Math.floor(Math.min(area.width / rw, area.height / rh));
+  const small = Math.min(large, Math.ceil(SIDE_MIN_W[ratio] * sf / rw));
+  const n = size === 'l' ? large : size === 's' ? small : Math.round((small + large) / 2);
+  return { width: rw * n, height: rh * n };
+}
+function boardFrame(ratio, u) {
+  const [rw, rh] = BOARD_SHARE[ratio];
+  const h = ratio === '16:10' ? u + 36 : ratio === '1:1' ? u / .62 : u / 1.1 * rh / rw;
+  return { w: h * rw / rh, h };
+}
+function boardPack(spans, w, h, gap) {
+  for (let s = 1.2; ; s -= .02) {
+    const last = s <= .2, rows = [];
+    const at = spans.map(({ bw, bh }, i) => {
+      const iw = bw * s, ih = bh * s;
+      let r = rows.find(r => r.w + gap + iw <= w);
+      if (r) r.w += gap; else rows.push(r = { w: 0, h: 0 });
+      const x = r.w + iw / 2;
+      r.w += iw; r.h = Math.max(r.h, ih);
+      return { r, x };
+    });
+    const total = rows.reduce((n, r) => n + r.h + gap, -gap);
+    if (!last && (total > h || rows.some(r => r.w > w + .5))) continue;
+    let y = (h - total) / 2;
+    for (const r of rows) { r.y = y + r.h / 2; y += r.h + gap; }
+    return { s, pos: at.map(({ r, x }) => ({ cx: (w - r.w) / 2 + x, cy: r.y })) };
+  }
+}
+
 function boardCanvas() {
   const c = typeof document !== 'undefined' && document.querySelector('.bd-canvas');
   const s = c && c.closest('.bd-stage');
   if (!s || !c.clientWidth || !c.clientHeight) return { w: 1180 - 2 * BOARD_INSET, h: 704 - 2 * BOARD_INSET, z: 704 / 900 };
-  return { w: c.clientWidth, h: c.clientHeight, z: Math.min(s.clientHeight, s.clientWidth * .66) / 900 };
+  const k = S.side.on ? BOARD_SIDE_U[S.side.ratio] : .66;
+  return { w: c.clientWidth, h: c.clientHeight, z: Math.min(s.clientHeight, s.clientWidth * k) / 900 };
 }
 function boardBox(it, cv) {
   const w = it.w * cv.z, h = it.h * cv.z, { bw, bh } = boardSpan(it, cv);
@@ -286,7 +320,7 @@ const BoardActions = {
     else if (action === 'next') A.next();
     else A.go(action);
   },
-  boardEdit(on) { if (on && S.view !== 'board') { S.view = 'board'; clearSel(); } S.boardEdit = !!on; S.boardAdd = null; if (!on) S.boardSel = null; render(); },
+  boardEdit(on) { if (on && S.side.on) return; if (on && S.view !== 'board') { S.view = 'board'; clearSel(); } S.boardEdit = !!on; S.boardAdd = null; if (!on) S.boardSel = null; render(); },
   boardSelect(id) { S.boardSel = id || null; S.boardAdd = null; render(); },
   boardAddMenu(at) { S.boardAdd = at ? { x: at.x, y: at.y } : null; if (at) S.boardSel = null; render(); },
   boardAdd(type, arg, shape, cv = boardCanvas()) {

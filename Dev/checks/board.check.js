@@ -5,13 +5,13 @@ const vm = require('vm');
 
 const calls = { theme: 0, save: 0, render: 0, seek: [], drop: [], saved: true };
 const ctx = vm.createContext({
-  S: { settings: {}, playlists: [], boards: null, boardSets: null, boardLoaded: false, boardEdit: false, boardAdd: null, boardSel: null, boardConfirm: null, dur: 200000 },
+  S: { settings: {}, playlists: [], boards: null, boardSets: null, boardLoaded: false, boardEdit: false, boardAdd: null, boardSel: null, boardConfirm: null, dur: 200000, side: { on: false, ratio: '9:16', size: 'l' } },
   bkThemePush: () => calls.theme++, flashNote: () => { }, savePersist: () => calls.save++, render: () => calls.render++, tr: zh => zh, clearSel: () => { },
   seekTo: ms => calls.seek.push(ms), posNow: () => 3000.4, I18N: { 日常: 'Daily' },
   flushSaveNow: () => Promise.resolve(calls.saved), invoke: (c, a) => { calls.drop.push([c, ...a.slots]); return Promise.resolve(); },
 });
 for (const f of ['board.js', 'samples.js', 'drag.js', 'deck.js', 'theme.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8'), ctx, { filename: f });
-const M = vm.runInContext('({ parseDeck, deckSlot, BOARD_LIMIT, BOARD_KEYS, BOARD_PANEL, boardSleepNext, BOARD_SHAPES, BoardActions, boardItem, parseBoards, defaultBoards, activeBoard, boardFit, boardBox, boardClear, boardPlaceFree, boardPut, boardFixRot, ringFrac, ringKey })', ctx);
+const M = vm.runInContext('({ parseDeck, deckSlot, BOARD_LIMIT, BOARD_KEYS, BOARD_PANEL, boardSleepNext, BOARD_SHAPES, BoardActions, boardItem, parseBoards, defaultBoards, activeBoard, boardFit, boardBox, boardClear, boardPlaceFree, boardPut, boardFixRot, ringFrac, ringKey, boardFrame, boardPack, boardSpan, BOARD_SHARE, BOARD_SAMPLES, sideSize, SIDE_MIN_W })', ctx);
 const { S } = ctx;
 Object.assign(S.settings, { deck: M.parseDeck(null), bkAccent: 'clay', bkAccentHex: '#A63D2A' });
 const A = M.BoardActions;
@@ -508,5 +508,47 @@ assert.ok(textFace.includes('<p translate="no">&lt;img src=x onerror=alert(1)&gt
     const it = M.boardItem({ type: 'count', text: '见面', date: '2027-03-01' });
     same(M.boardItem(plain(it)), it); assert.strictEqual(it.date, '2027-03-01');
   }
+  {
+    const u = 704, z = u / 900;
+    for (const [ratio, [rw, rh]] of Object.entries(M.BOARD_SHARE)) { const f = M.boardFrame(ratio, u); near(f.w / f.h, rw / rh); assert.ok(f.h - 36 >= u - 1e-9, ratio); }
+    const f = M.boardFrame('9:16', u), w = f.w - 56, h = f.h - 36 - .82 * u - 36;
+    const pages = M.BOARD_SAMPLES.flatMap(s => s.pages.map(([, rows]) => rows.map(r => ({ shape: r[1], w: r[3], h: r[4], r: r[7] }))));
+    pages.push(M.defaultBoards().list[0].items, Array(M.BOARD_LIMIT.items || 24).fill({ shape: 'square', w: 220, h: 180, r: 0 }), []);
+    for (const items of pages) {
+      const spans = items.map(it => M.boardSpan(it, { z })), { s, pos } = M.boardPack(spans, w, h, 22);
+      const boxes = pos.map((p, i) => [p.cx - spans[i].bw * s / 2, p.cy - spans[i].bh * s / 2, p.cx + spans[i].bw * s / 2, p.cy + spans[i].bh * s / 2]);
+      if (items.length && items.length < 12) assert.ok(s >= .7, '倍率过小 ' + s);
+      boxes.forEach((a, i) => {
+        assert.ok(a[0] >= -.5 && a[1] >= -.5 && a[2] <= w + .5 && a[3] <= h + .5, '便签出框');
+        boxes.slice(i + 1).forEach(c => assert.ok(a[2] <= c[0] + .5 || c[2] <= a[0] + .5 || a[3] <= c[1] + .5 || c[3] <= a[1] + .5, '便签重叠'));
+      });
+      if (items.length) console.log('  9:16', items.length, 'notes, scale', s.toFixed(2));
+    }
+  }
+  for (const [ratio, [rw, rh]] of Object.entries(M.BOARD_SHARE))
+    for (const area of [{ width: 2560, height: 1392 }, { width: 1080, height: 1872 }, { width: 800, height: 432 }])
+      for (const sf of [1, 1.5, 2]) {
+        const [s, m, l] = ['s', 'm', 'l'].map(k => M.sideSize(ratio, k, area, sf));
+        for (const v of [s, m, l]) assert.ok(v.width * rh === v.height * rw && v.width <= area.width && v.height <= area.height && v.width > 0, ratio);
+        assert.ok(s.width <= m.width && m.width <= l.width, ratio);
+        assert.ok(l.width + rw > area.width || l.height + rh > area.height, ratio + ' 大档没贴满');
+      }
+  const before = plain(S.boards);
+  S.side.on = true; A.boardEdit(true); assert.ok(!S.boardEdit, '副屏模式里不许编辑'); S.side.on = false;
+  same(S.boards, before);
+  const put = [];
+  const scr = x => ({ position: { x, y: 0 }, size: { width: 1920, height: 1080 }, scaleFactor: 1, workArea: { position: { x, y: 0 }, size: { width: 1920, height: 1032 } } });
+  const list = [scr(0), scr(1920)];
+  class Pt { constructor(x, y) { Object.assign(this, { x, y }); } }
+  Object.assign(ctx, { TAURI: { window: { availableMonitors: async () => list, primaryMonitor: async () => list[0], PhysicalPosition: Pt, PhysicalSize: Pt } }, win: { setPosition: async p => put.push([p.x, p.y]), setSize: async () => { } } });
+  const mw = fs.readFileSync(path.join(__dirname, '../../src/core/mini-window.js'), 'utf8');
+  vm.runInContext(mw.slice(mw.indexOf('const sideMonitorAt'), mw.indexOf('async function captureSidePos')), ctx);
+  vm.runInContext('winIntoArea = async () => {}', ctx);
+  const fit = async (x, y, pick) => { Object.assign(S.side, { x, y }); await ctx.sideFit(pick); return put.pop(); };
+  same(await fit(100, 50, list[0]), [100, 50]);
+  same(await fit(2000, 60, list[1]), [2000, 60]);
+  same(await fit(100, 50), [100, 50]);
+  assert.ok((await fit(100, 50, list[1]))[0] > 1920, '换屏应在新屏居中');
+  assert.ok((await fit(null, null, list[0]))[0] > 100, '首次应居中');
   console.log('board.check: OK');
 })().catch(e => { console.error(e); process.exit(1); });

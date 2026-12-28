@@ -55,20 +55,62 @@ async function bkDeckPick(slot) {
 }
 
 let _bkShotBusy = false;
-async function bkShotBlob() {
+function bkPackTall(cv, w, h, u) {
+  const items = [...activeBoard().items].sort((a, b) => a.y - b.y || a.x - b.x), pad = 16;
+  const top = h - 36 - .82 * u - 14 - BOARD_INSET;
+  const { s, pos } = boardPack(items.map(it => boardSpan(it, cv)), w - 2 * (BOARD_INSET + pad), top - 10, 22);
+  return { s, notes: items.map((it, i) => ({ it, sel: `.bd-item[data-bd="${CSS.escape(it.id)}"]`, cx: pad + pos[i].cx, cy: pos[i].cy })) };
+}
+const _bkSideStyle = typeof document !== 'undefined' && document.createElement('style');
+function bkSidePack() {
+  if (!S.side.on || S.side.ratio !== '9:16' || !app.querySelector('.bd-canvas')) return _bkSideStyle.remove();
+  const cv = boardCanvas(), { s, notes } = bkPackTall(cv, innerWidth, innerHeight, cv.z * 900);
+  _bkSideStyle.textContent = notes.map(({ it, sel, cx, cy }) =>
+    `.c-board.bd-side ${sel}{left:${cx - it.w * cv.z * s / 2}px!important;top:${cy - it.h * cv.z * s / 2}px!important;--z:${cv.z * s}px}`).join('\n');
+  if (!_bkSideStyle.isConnected) document.head.append(_bkSideStyle);
+}
+if (typeof addEventListener === 'function') addEventListener('resize', () => bkSidePack());
+function bkShareLayout(ratio) {
+  const cv = boardCanvas(), u = cv.z * 900, [rw, rh] = BOARD_SHARE[ratio], f = boardFrame(ratio, u);
+  const n = Math.floor(Math.min(innerWidth / rw, innerHeight / rh));
+  let css = `.c-shell.c-shell.c-board{width:${f.w}px!important;height:${f.h}px!important;max-width:none!important;transform-origin:0 0!important;transform:scale(${(rw * n + 1) / f.w})!important}
+.c-board .bd-stage{--u:${u}px!important}`;
+  if (ratio === '9:16') {
+    const { s, notes } = bkPackTall(cv, f.w, f.h, u);
+    for (const { it, sel, cx, cy } of notes)
+      css += `\n.c-board ${sel}{left:${cx - it.w * cv.z / 2}px!important;top:${cy - it.h * cv.z / 2}px!important;scale:${s}!important}`;
+    css += `\n.c-board .bd-bg-c{width:calc(100% + var(--blur) * 4)!important;height:auto!important;-webkit-mask-image:linear-gradient(#000 70%,transparent)!important;mask-image:linear-gradient(#000 70%,transparent)!important}`;
+  }
+  return { width: rw * n, height: rh * n, css };
+}
+async function bkShotBlob(ratio) {
   const root = document.documentElement;
+  const frames = () => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 500); });
+  const style = document.createElement('style');
   root.classList.add('bd-shot');
   try {
     document.activeElement?.blur();
-    await new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 500); });
-    return new Blob([await invoke('deck_shot', { width: innerWidth, height: innerHeight })], { type: 'image/png' });
-  } finally { root.classList.remove('bd-shot'); }
+    await frames();
+    let width = innerWidth, height = innerHeight;
+    if (ratio) {
+      await invoke('deck_cover', { on: true });
+      let css;
+      ({ width, height, css } = bkShareLayout(ratio));
+      style.textContent = css;
+      document.head.append(style);
+      await frames();
+    }
+    return new Blob([await invoke('deck_shot', { width, height, page: innerWidth })], { type: 'image/png' });
+  } finally {
+    style.remove(); root.classList.remove('bd-shot');
+    if (ratio) { await frames(); await invoke('deck_cover', { on: false }); }
+  }
 }
-async function bkShotCopy() {
+async function bkShotCopy(ratio) {
   if (_bkShotBusy) return;
   _bkShotBusy = true;
   try {
-    const shot = bkShotBlob();
+    const shot = bkShotBlob(ratio);
     shot.catch(() => {});
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': shot })]).catch(async () => { await shot; throw '复制失败'; });
     flashNote(tr('已复制，可直接粘贴', 'Copied, ready to paste'));

@@ -79,6 +79,13 @@ window.addEventListener('contextmenu', e => {
   }
   openStart();
   showRecoveryNotes();
+  if (S.side.on) await restoreSide();
+  let moveTimer = null;
+  win.onMoved(() => {
+    if (!S.side.on) return;
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(async () => { if (!miniBusy) { await captureSidePos(); saveSession(); } }, 500);
+  }).catch(e => console.error(e));
   let sizeTimer = null;
   window.addEventListener('resize', () => {
     clearTimeout(sizeTimer);
@@ -105,7 +112,7 @@ async function showRecoveryNotes() {
   _flashT = setTimeout(() => Overlay.untoast('flash'), 8000);
 }
 TAURI.event.listen('app-close-requested', async () => {
-  try { await Promise.race([Promise.all([captureWinSize(), captureMiniPos()]).then(flushSaveNow), new Promise(r => setTimeout(r, 1000))]); } catch (e) { }
+  try { await Promise.race([Promise.all([captureWinSize(), captureMiniPos(), captureSidePos()]).then(flushSaveNow), new Promise(r => setTimeout(r, 1000))]); } catch (e) { }
   invoke('confirm_exit').catch(() => { });
 }).catch(() => { });
 TAURI.event.listen('open-files', () => openSoon()).catch(() => { });

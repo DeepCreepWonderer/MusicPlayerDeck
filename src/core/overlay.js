@@ -72,6 +72,7 @@ const Overlay = (() => {
     ['reset', () => S._bkResetConfirm && 'reset'],
     ['look', () => S.lookImport && 'look'],
     ['diag', () => S._bkDiagOpen && 'diag'],
+    ['sidePick', () => S.sidePick && 'sidePick'],
   ];
   const host = document.createElement('div');
   host.className = 'ov-host';

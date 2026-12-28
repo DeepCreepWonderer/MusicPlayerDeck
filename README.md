@@ -49,6 +49,8 @@ Short silent videos: [build a deck](Showcase/video/1-build-a-deck.mp4) · [three
 - **Turntable stage**: up to 8 layouts of notes, playlists, shortcut keys, photos, text, clocks, countdowns, lyrics, stickers and tape, plus 6 samples to start from. The record can also be a CD or a cassette. Accent color, tonearm style, platter material, and fonts can be changed.
 - **Library**: playlists, favorites, albums, a playlist crate and a record shelf. Drag files or folders into the window to play them.
 - **Mini player**: a small window with the cover, progress and playback buttons.
+- **Side screen**: keep your deck open in its own 9:16, 1:1 or 16:10 window, on a second monitor or a corner of your main one. Pick a size, and pin it on top if you like. Notes are edited in the normal window.
+- **Share image**: copy your deck as a 9:16, 1:1 or 16:10 picture, then paste it wherever you want to post it.
 - **Lyrics**: embedded lyrics or an `.lrc` file with the same name as the song, plus a desktop lyrics window. Online lookup through [LRCLIB](https://lrclib.net) is off until you turn it on.
 - **Sound**: gapless playback, crossfade, 10-band equalizer, loudness leveling, headphone crossfeed, and shared or exclusive WASAPI output.
 - **Formats**: FLAC, ALAC, WAV, AIFF, MP3, AAC / M4A, OGG.

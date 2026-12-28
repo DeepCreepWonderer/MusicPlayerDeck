@@ -59,6 +59,7 @@ function bdStyle(el, it) {
 }
 
 function bkBoardEnter(target) {
+  if (S.side.on) return;
   const id = target.closest('.bd-item')?.dataset.bd;
   if (id) S.boardSel = id;
   A.boardEdit(true); bdShow(id);

@@ -28,19 +28,19 @@ function scopeFromRef(r) {
 }
 
 async function captureWinSize() {
-  if (S.mini) return false;
+  if (S.mini || S.side.on) return false;
   try {
     if (await win.isMaximized() || await win.isMinimized() || await win.isFullscreen()) return false;
     const sz = await win.innerSize(), sf = await win.scaleFactor();
     const w = Math.round(sz.width / sf), h = Math.round(sz.height / sf);
-    if (S.mini || w < MIN_WIN_W || h < MIN_WIN_H) return false;
+    if (S.mini || S.side.on || w < MIN_WIN_W || h < MIN_WIN_H) return false;
     S._normSize = { w, h };
     return true;
   } catch (e) { return false; }
 }
 
 function sessionSnapshot() {
-  if (S._session) return { ...S._session, ...(S._normSize && { win: S._normSize }), ...(S._miniPos && { mini: S._miniPos }) };
+  if (S._session) return { ...S._session, ...(S._normSize && { win: S._normSize }), ...(S._miniPos && { mini: S._miniPos }), side: S.side };
   const c = cur();
   const inVs = v => v === 'now' || SESSION_VIEWS.includes(v);
   return {
@@ -50,7 +50,7 @@ function sessionSnapshot() {
     libTab: S.libTab, pl: S.currentPlaylist || null, album: S.currentAlbum || null, albumFrom: S.albumFrom || null,
     path: c ? c.path : null, pos: c ? Math.max(0, Math.round(livePos())) : 0,
     scope: S.scopeRef || null, shuffle: !!S.shuffle, queue: S.queue.slice(0, 500),
-    win: S._normSize, mini: S._miniPos,
+    win: S._normSize, mini: S._miniPos, side: S.side,
   };
 }
 

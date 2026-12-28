@@ -34,6 +34,20 @@ const BK_ICON = {
 
 function bkTitlebar() {
   const btn = (onclick, title, svg, extraCls) => `<button type="button" class="tb-btn${extraCls || ''}" data-fk="tb:${onclick}" aria-label="${title}" onclick="${onclick}" onmousedown="event.stopPropagation()" title="${title}">${svg}</button>`;
+  const close = () => btn('A.winClose()', tr('关闭', 'Close'), '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>', ' tb-close');
+  if (S.side.on) {
+    const size = { s: tr('小', 'S'), m: tr('中', 'M'), l: tr('大', 'L') }[S.side.size], top = S.side.top;
+    return `<div class="titlebar" data-tauri-drag-region>
+    <div class="titlebar-drag" data-tauri-drag-region></div>
+    <div class="titlebar-actions">
+      ${btn("A.sideNext('ratio')", tr('换比例，现在 ', 'Change ratio, now ') + S.side.ratio, S.side.ratio, ' bd-tb-txt')}
+      ${btn("A.sideNext('size')", tr('换大小，现在 ', 'Change size, now ') + size, size, ' bd-tb-txt')}
+      ${btn("A.sideNext('top')", top ? tr('置顶：开', 'Always on top: on') : tr('置顶：关', 'Always on top: off'), '<svg width="13" height="13" viewBox="0 0 24 24" fill="' + (top ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/></svg>', top ? ' active' : '')}
+      ${btn('A.exitSide()', tr('退出副屏模式', 'Leave side screen'), '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v16h5M16 8l4 4-4 4M20 12H9"/></svg>')}
+      ${close()}
+    </div>
+  </div>`;
+  }
   return `<div class="titlebar" data-tauri-drag-region>
     <div class="titlebar-drag"><span class="titlebar-mark">MPDeck</span></div>
     <div class="titlebar-actions">

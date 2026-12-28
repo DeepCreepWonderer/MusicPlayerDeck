@@ -235,6 +235,7 @@ function bkBoardLive() {
 }
 Bus.on('lyrics-line', bkBoardLyric);
 async function bkBoardPhoto(id) {
+  if (S.side.on) return;
   const path = await TAURI.dialog.open({ directory: false, multiple: false, title: tr('选择图片', 'Choose image'), filters: [{ name: tr('图片', 'Images'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
   if (!path) return;
   const key = boardId();

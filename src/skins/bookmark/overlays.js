@@ -123,7 +123,24 @@ function bkFootPopHtml() {
     + item('theme', 'A.toggleBkDark()', S.settings.bkDark ? tr('换成浅色', 'Light mode') : tr('换成深色', 'Dark mode'))
     + item('edit', 'A.boardEdit(true)', tr('编辑便签', 'Edit notes'))
     + item('sets', 'A.boardLayouts(true)', tr('切换布局', 'Layouts'))
-    + item('shot', 'bkShotCopy()', tr('复制唱台图片', 'Copy deck image')));
+    + item('shot', 'bkShotCopy()', tr('复制唱台图片', 'Copy deck image'))
+    + `<div class="bk-share" role="group" aria-label="${tr('复制分享图', 'Copy share image')}"><span aria-hidden="true">${tr('分享图', 'Share')}</span>`
+    + Object.keys(BOARD_SHARE).map(r => item('share' + r, `bkShotCopy('${r}')`, r, `role="menuitem" aria-label="${tr('复制分享图', 'Copy share image')} ${r}"`)).join('') + '</div>'
+    + `<div class="bk-share" role="group" aria-label="${tr('副屏模式', 'Side screen')}"><span aria-hidden="true">${tr('副屏模式', 'Side screen')}</span>`
+    + Object.keys(BOARD_SHARE).map(r => item('side' + r, `A.openSide('${r}')`, r, `role="menuitem" aria-label="${tr('副屏模式', 'Side screen')} ${r}"`)).join('') + '</div>');
+}
+function bkSidePickHtml() {
+  if (!S.sidePick) return '';
+  const { ratio, list, primary } = S.sidePick;
+  const rows = list.map((m, i) => {
+    const main = primary && m.position.x === primary.position.x && m.position.y === primary.position.y;
+    return `<button type="button" data-fk="menu:sideScreen:${i}" class="u-btn bk-menu-item" style="width:100%;scale:none;display:flex;justify-content:space-between" onclick="A.openSide('${ratio}', S.sidePick.list[${i}])"><span>${tr('屏幕', 'Screen')} ${i + 1}${main ? tr('（主屏）', ' (main)') : ''}</span><span style="color:var(--ink-muted)" translate="no">${m.size.width}×${m.size.height}</span></button>`;
+  }).join('');
+  return `<div class="bk-modal-mask" onclick="A.sidePickClose()"><div class="bk-modal" onclick="event.stopPropagation()">
+    <div class="bk-modal-title">${tr('放到哪块屏幕', 'Choose a screen')}</div>
+    <div class="bk-modal-body">${rows}</div>
+    <div class="bk-modal-actions"><button type="button" class="btn" onclick="A.sidePickClose()">${tr('取消', 'Cancel')}</button></div>
+  </div></div>`;
 }
 function bkAddMenuHtml() {
   if (!S.addMenu.open) return '';
@@ -160,5 +177,5 @@ function bkEditHtml() {
   </div></div>`;
 }
 function bkOverlaysHtml() { return lyRootHtml(); }
-Bus.on('dialog', kind => ({ np: bkNewPlaylistHtml, plPick: bkPlPickHtml, edit: bkEditHtml, folder: bkFolderConfirmHtml, plDel: bkPlDeleteConfirmHtml, clear: bkClearRemovedConfirmHtml, reset: bkResetConfirmHtml, look: bkLookConfirmHtml, diag: bkDiagHtml })[kind]());
+Bus.on('dialog', kind => ({ np: bkNewPlaylistHtml, plPick: bkPlPickHtml, edit: bkEditHtml, folder: bkFolderConfirmHtml, plDel: bkPlDeleteConfirmHtml, clear: bkClearRemovedConfirmHtml, reset: bkResetConfirmHtml, look: bkLookConfirmHtml, diag: bkDiagHtml, sidePick: bkSidePickHtml })[kind]());
 Bus.on('menu', kind => ({ menu: bkCtxMenuHtml, albMenu: bkAlbMenuHtml, plMenu: bkPlMenuHtml, addMenu: bkAddMenuHtml })[kind]());

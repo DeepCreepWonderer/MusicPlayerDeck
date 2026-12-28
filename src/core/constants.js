@@ -32,6 +32,7 @@ const S = {
   eqBypass: false,
   recent: [], counts: {},
   sleep: { until: 0, min: 0 },
+  side: { on: false, ratio: '9:16', size: 'l', top: false, x: null, y: null, from: null }, sidePick: null,
   mini: false, _normSize: null, _miniPos: null, _miniTimer: null, _miniHidden: false,
   _miniToast: '', _miniToastRaw: false, _miniToastT: null, miniMenu: { open: false },
   scanFile: '', _ending: false, lastFolder: null, folders: [], files: [], addMenu: { open: false, kind: null, x: 0, y: 0 }, _foldersFromPersist: false, folderConfirm: null,
@@ -46,7 +47,7 @@ const PRESETS = {
   '低音': [7, 6, 4, 2, 0, 0, 0, 0, 0, 0],
 };
 const MIN_WIN_W = 720, MIN_WIN_H = 480;
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const BK_ACCENTS = [['clay', '赭石红', '#A63D2A'], ['indigo', '靛青', '#2F4858'], ['forest', '墨绿', '#3C5A45']];
 const AUDIO_EXTS = ['flac', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'aiff', 'aif', 'alac'];
 const FREQS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];

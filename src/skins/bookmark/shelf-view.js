@@ -55,8 +55,9 @@ function bkShelfPlay(k) {
   playIndex(idxOf(paths[0]), true);
   render();
 }
-function bkShelfOpen(search) {
+async function bkShelfOpen(search) {
   if (S.boardEdit) return;
+  if (search && S.side.on) await A.exitSide();
   S.searchQuery = '';
   A.go('shelf');
   renderNow();
