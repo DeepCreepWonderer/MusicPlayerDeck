@@ -8,8 +8,8 @@ Object.assign(BD_ICON, {
 });
 const BD_SHAPE_NAME = { square: ['方块', 'Square'], capsule: ['胶囊', 'Capsule'], circle: ['圆形', 'Circle'], fold: ['折角', 'Folded'], bookmark: ['书签', 'Bookmark'], arch: ['拱门', 'Arch'] };
 const BD_TONE_NAME = { paper: ['纸色', 'Paper'], acc: ['强调色', 'Accent'], ink: ['墨色', 'Ink'], soft: ['淡彩', 'Tint'] };
-const BD_DECO_NAME = { '': ['无装饰', 'No decoration'], 'tape-kraft': ['米色胶带', 'Kraft tape'], 'tape-rose': ['红色胶带', 'Red tape'], 'tape-sage': ['绿色胶带', 'Green tape'], pin: ['图钉', 'Pin'], star: ['星星贴纸', 'Star sticker'], heart: ['爱心贴纸', 'Heart sticker'] };
-const BD_CARD_NAME = { now: ['歌名卡', 'Song card'], fav: ['收藏本曲', 'Favorite track'], quality: ['音质', 'Quality'], lyric: ['当前歌词', 'Current lyric'], clock: ['时钟', 'Clock'], text: ['文字', 'Text'], photo: ['照片', 'Photo'] };
+const BD_DECO_NAME = { '': ['无装饰', 'No decoration'], 'tape-kraft': ['米色胶带', 'Kraft tape'], 'tape-rose': ['红色胶带', 'Red tape'], 'tape-sage': ['绿色胶带', 'Green tape'], pin: ['图钉', 'Pin'], star: ['星星贴纸', 'Star sticker'], heart: ['爱心贴纸', 'Heart sticker'], cup: ['咖啡杯', 'Coffee cup'] };
+const BD_CARD_NAME = { now: ['歌名卡', 'Song card'], fav: ['收藏本曲', 'Favorite track'], quality: ['音质', 'Quality'], lyric: ['当前歌词', 'Current lyric'], clock: ['时钟', 'Clock'], text: ['文字', 'Text'], photo: ['照片', 'Photo'], count: ['倒数日', 'Countdown'] };
 const BD_PANEL_NAME = { find: ['找歌', 'Find music'], sound: ['声音与定时', 'Sound & timer'], tool: ['外观与工具', 'Look & tools'] };
 const BD_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -177,8 +177,14 @@ function bkBoardDecoToggle(id) {
 }
 function bkBoardType(id, v) {
   A.boardText(id, v);
-  const p = app.querySelector(`.bd-item[data-bd="${CSS.escape(id)}"] .bd-text p`), it = boardFind(id);
+  const p = app.querySelector(`.bd-item[data-bd="${CSS.escape(id)}"] :is(.bd-text p, .bd-count span)`), it = boardFind(id);
   if (p && it) p.textContent = it.text;
+}
+
+function bkBoardDay(id, v) {
+  A.boardDay(id, v);
+  const f = app.querySelector(`.bd-item[data-bd="${CSS.escape(id)}"] .bd-count`), it = boardFind(id);
+  if (f && it) { f.dataset.date = it.date; bkBoardClock(); }
 }
 
 function bkBoardDel(id) {
@@ -201,7 +207,8 @@ function bdFloat(it) {
     <button type="button" data-fk="bd:deco" aria-label="${tr('装饰', 'Decoration')}" title="${tr('装饰', 'Decoration')}" aria-expanded="${_bdDeco === it.id}" onclick="bkBoardDecoToggle('${id}')">${bkBdIc('deco')}</button>
     ${bdIconBtn('del', '移除', `bkBoardDel('${id}')`, bkBdIc('x'))}
     ${_bdDeco === it.id ? `<div class="bd-decos" role="group" aria-label="${tr('装饰', 'Decoration')}">${['', ...BOARD_DECOS].map(d => bdIconBtn('deco-' + (d || 'none'), tr(...BD_DECO_NAME[d]), `bkBoardStyle('boardDeco','${id}','${d}')`, d ? bkDeco(d) : '<s class="bd-dot bd-dot-none"></s>', (it.deco || '') === d)).join('')}</div>` : ''}
-    ${it.type === 'text' ? `<textarea translate="no" data-sk="nt:${esc(it.id)}" rows="3" maxlength="${BOARD_LIMIT.text}" aria-label="${tr('便签文字', 'Note text')}" placeholder="${tr('写点什么', 'Write something')}" oninput="if(!imeBusy(this))bkBoardType('${id}',this.value)">\n${esc(it.text)}</textarea>` : ''}
+    ${it.type === 'text' || it.type === 'count' ? `<textarea translate="no" data-sk="nt:${esc(it.id)}" rows="3" maxlength="${BOARD_LIMIT.text}" aria-label="${tr('便签文字', 'Note text')}" placeholder="${tr('写点什么', 'Write something')}" oninput="if(!imeBusy(this))bkBoardType('${id}',this.value)">\n${esc(it.text)}</textarea>` : ''}
+    ${it.type === 'count' ? `<input type="date" data-sk="nd:${esc(it.id)}" min="1900-01-01" max="9999-12-31" aria-label="${tr('日期', 'Date')}" value="${esc(it.date)}" oninput="bkBoardDay('${id}',this.value)"/>` : ''}
   </div>`;
 }
 function bdPop() {

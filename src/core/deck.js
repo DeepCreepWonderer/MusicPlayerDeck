@@ -1,9 +1,10 @@
 const DECK_VINYL = ['#7A2E2A', '#2F4858', '#3C5A45', '#5A3F66', '#8A5A22', '#4A4F57'];
 const DECK_SOLID = ['#5B4636', '#A63D2A', '#2F4858', '#3C5A45', '#D9C9AE', '#23211F'];
 const DECK_ENUM = {
-  anim: ['arm', 'wave', 'roll', 'none'], arm: ['line', 'curve', 'note'], plat: ['plain', 'wood', 'marble', 'metal'], face: ['black', 'color', 'cover'], label: ['acc', 'cover', 'img'],
-  bg: ['cover', 'img', 'solid'], fit: ['side', 'full'],
+  anim: ['arm', 'wave', 'roll', 'none'], arm: ['line', 'curve', 'note'], plat: ['plain', 'wood', 'marble', 'metal'], face: ['black', 'color', 'cover', 'cd', 'tape'], label: ['acc', 'cover', 'img'],
+  bg: ['cover', 'img', 'solid', 'ruled', 'lamp'], fit: ['side', 'full'],
 };
+const DECK_PAINT = ['solid', 'ruled', 'lamp'];
 function deckDefaults() {
   return { anim: 'arm', arm: 'line', plat: 'plain', face: 'black', color: '#7A2E2A', label: 'acc', bg: 'cover', fit: 'side', solid: '#5B4636', blur: 0, dim: 0, imgV: 0, limgV: 0 };
 }

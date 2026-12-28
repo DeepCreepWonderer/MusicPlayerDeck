@@ -2,26 +2,33 @@ const BOARD_KEYS = {
   musiclib: '乐库', playlists: '自建歌单', now: '正在播放', toggle: '播放/暂停', prev: '上一首', next: '下一首',
   crate: '唱片箱', spine: '唱片架', draw: ['抽一张', 'Pick one'], favorites: '收藏', recent: '最近播放', mostplayed: '最常播放', search: '搜索',
   eq: '均衡器', crossfeed: ['耳机串音', 'Crossfeed'], exclusive: ['独占输出', 'Exclusive'], sleep: ['定时关闭', 'Sleep timer'],
-  desk: '桌面歌词', dark: ['深色', 'Dark'], look: '装扮唱台', layouts: ['切换布局', 'Layouts'], shot: ['复制图片', 'Copy image'], settings: '设置',
+  desk: '桌面歌词', accent: ['换应援色', 'Cheer colour'], dark: ['深色', 'Dark'], look: '装扮唱台', layouts: ['切换布局', 'Layouts'], shot: ['复制图片', 'Copy image'], settings: '设置',
 };
 const BOARD_PANEL = {
   find: ['crate', 'spine', 'draw', 'favorites', 'recent', 'mostplayed', 'search'],
   sound: ['eq', 'crossfeed', 'exclusive', 'sleep'],
-  tool: ['desk', 'dark', 'look', 'layouts', 'shot', 'settings'],
+  tool: ['desk', 'accent', 'dark', 'look', 'layouts', 'shot', 'settings'],
 };
 const boardSleepNext = min => [15, 30, 60].find(m => m > min) || 0;
 const BOARD_SHAPES = ['square', 'capsule', 'circle', 'fold', 'bookmark', 'arch'];
 const BOARD_TONES = ['paper', 'acc', 'ink', 'soft'];
-const BOARD_DECOS = ['tape-kraft', 'tape-rose', 'tape-sage', 'pin', 'star', 'heart'];
+const BOARD_DECOS = ['tape-kraft', 'tape-rose', 'tape-sage', 'pin', 'star', 'heart', 'cup'];
+const BOARD_CHEER = ['#ff5fa8', '#7b4fd0', '#39b6e8', '#ffd23f', '#2fbf8f'];
 const BOARD_LIMIT = { minW: 52, maxW: 1000, minH: 52, maxH: 860, pages: 12, items: 60, name: 24, sets: 8, text: 500 };
-const BOARD_SIZE = { key: [158, 158], playlist: [204, 214], now: [500, 236], progress: [420, 76], fav: [104, 104], quality: [158, 196], photo: [200, 200], text: [220, 180], clock: [220, 120], lyric: [420, 110] };
+const BOARD_SIZE = { key: [158, 158], playlist: [204, 214], now: [500, 236], progress: [420, 76], fav: [104, 104], quality: [158, 196], photo: [200, 200], text: [220, 180], clock: [220, 120], lyric: [420, 110], count: [220, 140] };
 function boardNewSize(type, shape) {
-  const big = ['now', 'progress', 'lyric'].includes(type), mid = ['playlist', 'quality', 'photo', 'text'].includes(type);
-  if (shape === 'square' && ['photo', 'text', 'clock', 'lyric'].includes(type)) return BOARD_SIZE[type];
+  const big = ['now', 'progress', 'lyric'].includes(type), mid = ['playlist', 'quality', 'photo', 'text', 'count'].includes(type);
+  if (shape === 'square' && ['photo', 'text', 'clock', 'lyric', 'count'].includes(type)) return BOARD_SIZE[type];
   if (shape === 'circle') return big ? [220, 220] : mid ? [160, 160] : [120, 120];
   if (shape === 'arch') return big ? [240, 290] : [150, 184];
   if (shape === 'capsule' || shape === 'bookmark') return big ? [430, 76] : [230, 70];
   return type === 'now' ? [400, 210] : type === 'progress' ? [420, 76] : mid ? [210, 140] : [132, 132];
+}
+const boardDate = v => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && new Date(v + 'T00:00Z').toJSON()?.startsWith(v) ? v : '');
+function boardDaysLeft(date, now = new Date()) {
+  if (!boardDate(date)) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
 }
 const boardPageTitle = n => (['日常', '旧白板', '便签'].includes(n) ? tr(n, I18N[n]) : n);
 const BOARD_INSET = 12;
@@ -38,7 +45,8 @@ function boardItem(it) {
   const L = BOARD_LIMIT, link = {};
   if (it.type === 'key') { if (!boardHas(BOARD_KEYS, it.action)) return null; link.action = it.action; }
   if (it.type === 'playlist') { if (typeof it.ref !== 'string') return null; link.ref = it.ref; }
-  if (it.type === 'text') link.text = boardClip(it.text);
+  if (it.type === 'text' || it.type === 'count') link.text = boardClip(it.text);
+  if (it.type === 'count') link.date = boardDate(it.date);
   if (it.type === 'photo' && boardIsId(it.img)) link.img = it.img;
   const shape = BOARD_SHAPES.includes(it.shape) ? it.shape : 'square';
   const [dw, dh] = BOARD_SIZE[it.type];
@@ -92,10 +100,10 @@ function boardFromV1(d) {
 
 function boardSheet(name, rows) {
   return boardPage({
-    name, items: rows.map(([what, shape, tone, w, h, x, y, r]) => ({
+    name, items: rows.map(([what, shape, tone, w, h, x, y, r, more]) => ({
       ...(typeof what === 'number' ? { type: 'playlist', ref: S.playlists[what]?.id }
         : boardHas(BOARD_SIZE, what) ? { type: what } : { type: 'key', action: what }),
-      shape, tone, w, h, x, y, r,
+      shape, tone, w, h, x, y, r, ...more,
     })),
   });
 }
@@ -346,10 +354,33 @@ const BoardActions = {
   boardAskCancel() { S.boardConfirm = null; render(); },
   boardReset() { const old = S.boards; S.boards = defaultBoards(); S.boardConfirm = null; S.boardSel = null; S.boardAdd = null; savePersist(); render(); boardDropImages(old); },
   boardText(id, v) {
-    const it = boardEveryItem().find(x => x?.id === id && x.type === 'text');
+    const it = boardEveryItem().find(x => x?.id === id && (x.type === 'text' || x.type === 'count'));
     if (it) { it.text = boardClip(v); savePersist(); }
   },
-  boardLayouts(on) { S.boardLayouts = !!on; S.boardAdd = null; render(); },
+  boardDay(id, v) {
+    const it = boardEveryItem().find(x => x?.id === id && x.type === 'count');
+    if (it) { it.date = boardDate(v); savePersist(); }
+  },
+  boardCheer() {
+    const i = BOARD_CHEER.indexOf(String(S.settings.bkAccentHex).toLowerCase());
+    S.settings.bkAccent = 'custom';
+    S.settings.bkAccentHex = BOARD_CHEER[(i + 1) % BOARD_CHEER.length];
+    savePersist(); bkThemePush(); render();
+  },
+  boardSample(id) {
+    const smp = BOARD_SAMPLES.find(s => s.id === id);
+    if (!smp) return;
+    activeBoard();
+    const sets = boardSets();
+    if (!sets.list.some(s => s.id === id)) {
+      if (sets.list.length >= BOARD_LIMIT.sets) { flashNote(tr('布局已经满了，先删掉一套', 'Layouts are full. Delete one first.')); return; }
+      sets.list.push({ id, name: tr(...smp.name), data: boardSampleData(smp), look: boardSampleLook(smp) });
+    }
+    if (sets.active === id) return;
+    BoardActions.boardSetPick(id);
+    flashNote(tr('已套上样板，原来的布局在「切换布局」里', 'Sample applied. Your old layout is under Layouts.'));
+  },
+  boardLayouts(on) { if (on && S.view !== 'board') { S.view = 'board'; clearSel(); } S.boardLayouts = !!on; S.boardAdd = null; render(); },
   boardSetPick(id) { if (boardLoad(id)) { savePersist(); bkThemePush(); render(); } },
   boardSetNew(copy) {
     activeBoard();

@@ -17,6 +17,8 @@ const BD_ICON = {
   photo: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01',
   text: 'M5 6h14M12 6v13M9 19h6',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2',
+  count: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6',
+  accent: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z',
 };
 Object.assign(BD_ICON, {
   crate: 'M3 9h18l-2 11H5zM6 9V5M10 9V4M14 9V4M18 9V5',
@@ -29,7 +31,7 @@ Object.assign(BD_ICON, {
 });
 const BD_KEY_ICON = {
   musiclib: 'lib', favorites: 'fav', playlists: 'list', search: 'search', now: 'now', prev: 'prev', next: 'next',
-  crate: 'crate', spine: 'lib', crossfeed: 'phones', exclusive: 'speaker', sleep: 'moon', dark: 'theme', look: 'brush', layouts: 'layouts', shot: 'camera',
+  crate: 'crate', spine: 'lib', crossfeed: 'phones', exclusive: 'speaker', sleep: 'moon', dark: 'theme', accent: 'accent', look: 'brush', layouts: 'layouts', shot: 'camera',
 };
 const BD_KEY_BK = { recent: 'clock', mostplayed: 'bar', settings: 'gear', draw: 'shuffle', eq: 'eq', desk: 'deskLyric' };
 const BD_KEY_ON = {
@@ -58,6 +60,7 @@ function bkBoardKey(a) {
   else if (a === 'exclusive') A.toggleExclusive();
   else if (a === 'desk') A.toggleDeskLyric();
   else if (a === 'dark') A.toggleBkDark();
+  else if (a === 'accent') A.boardCheer();
   else if (a === 'layouts') A.boardLayouts(true);
   else if (a === 'shot') bkShotCopy();
   else if (a === 'sleep') {
@@ -157,6 +160,7 @@ function bkBoardFace(it, f) {
   if (it.type === 'text') {
     return [tr('文字', 'Text'), `<div class="bd-fc bd-text"><p translate="no">${esc(it.text)}</p><small>${tr('还没写字', 'Nothing written yet')}</small></div>`];
   }
+  if (it.type === 'count') return [tr('倒数日', 'Countdown'), `<div class="bd-fc bd-count" data-date="${esc(it.date)}"><span translate="no">${esc(it.text)}</span><strong></strong><small></small></div>`];
   if (it.type === 'clock') return [tr('时钟', 'Clock'), '<div class="bd-fc bd-clock" translate="no"><strong></strong><span></span></div>'];
   if (it.type === 'lyric') return [tr('当前歌词', 'Current lyric'), '<div class="bd-fc bd-lyric" translate="no"><strong></strong><span></span></div>'];
   return ['', ''];
@@ -194,12 +198,17 @@ function bkBoardPics() {
 }
 function bkBoardClock() {
   clearTimeout(_bdClockT);
-  const els = app.querySelectorAll('.bd-clock');
+  const els = app.querySelectorAll('.bd-clock, .bd-count');
   if (uiAsleep || !els.length) return;
   const now = new Date(), loc = S.settings.lang === 'en' ? 'en-US' : 'zh-CN';
   const time = now.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' });
   const date = now.toLocaleDateString(loc, loc === 'en-US' ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'long', day: 'numeric', weekday: 'long' });
-  els.forEach(e => { bdText(e.firstChild, time); bdText(e.lastChild, date); });
+  els.forEach(e => {
+    if (e.dataset.date === undefined) { bdText(e.firstChild, time); bdText(e.lastChild, date); return; }
+    const n = boardDaysLeft(e.dataset.date, now), [, big, small] = e.children;
+    bdText(big, n === null ? '--' : n ? String(Math.abs(n)) : tr('今天', 'Today'));
+    bdText(small, n === null ? tr('编辑便签里选日期', 'Pick a date in edit mode') : n > 0 ? tr('天后', n > 1 ? 'days to go' : 'day to go') : n < 0 ? tr('天前', n < -1 ? 'days ago' : 'day ago') : tr('就是这天', 'is the day'));
+  });
   _bdClockT = setTimeout(bkBoardClock, 60000 - now.getTime() % 60000 + 20);
 }
 let _bdLyricT = 0;
@@ -234,6 +243,7 @@ async function bkBoardPhoto(id) {
   boardSetImg(id, key); render();
 }
 const BD_STICKER = {
+  cup: ['#8A5A3B', 'M4 8h13v2h1.5a3.5 3.5 0 0 1 0 7H16.6A6.5 6.5 0 0 1 4 15zM17 12v3h1.5a1.5 1.5 0 0 0 0-3zM3 20h15v2H3zM8 2h1.6v4H8zM12 2h1.6v4H12z'],
   star: ['#E9B43C', 'M12 2.5l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17l-5.8 3.3 1.3-6.5L2.7 9.3l6.5-.8z'],
   heart: ['#D45B62', 'M12 20.5C6 16.5 2.5 13 2.5 8.8 2.5 6 4.7 4 7.3 4c2 0 3.7 1.1 4.7 2.9C13 5.1 14.7 4 16.7 4c2.6 0 4.8 2 4.8 4.8 0 4.2-3.5 7.7-9.5 11.7z'],
 };
@@ -294,8 +304,14 @@ function bkBoardSetsHtml() {
   return `<div class="bk-modal-mask" onclick="A.boardLayouts(false)"${S.boardConfirm ? ' inert' : ''}><div class="bk-modal bd-sets" role="dialog" aria-modal="true" aria-label="${t}" onclick="event.stopPropagation()" onkeydown="if(event.key==='Escape'&&!event.isComposing){event.stopPropagation();A.boardLayouts(false)}">
     <div class="bk-modal-title">${t}</div>
     <div class="bd-setlist">${rows}</div>
+    <button type="button" class="btn bd-wide" data-fk="set:sample" onclick="bkSampleOpen()">${tr('从样板新建', 'Start from a sample')}</button>
     <div class="bk-modal-actions">${act('set:new', tr('新建空白', 'New blank'), 'A.boardSetNew(false)', full)}${act('set:copy', tr('复制当前', 'Duplicate'), 'A.boardSetNew(true)', full)}${act('bd:set', tr('删除', 'Delete'), "A.boardAsk('set')", sets.list.length < 2 ? ' disabled' : '')}${act('set:done', tr('完成', 'Done'), 'A.boardLayouts(false)')}</div>
   </div></div>`;
+}
+function bkSampleOpen() {
+  _bkLookTab = 'combo';
+  A.boardLayouts(false);
+  A.go('look');
 }
 function bkBoardAskHtml() {
   const drop = S.boardConfirm === 'drop', set = S.boardConfirm === 'set';

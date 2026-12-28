@@ -18,15 +18,15 @@ It needs 64-bit Windows with WebView2, which is already part of Windows 11. The 
 
 ![Adding notes to an empty deck](docs/build.gif)
 
-Start with an empty deck and add what you want on it: a playlist, a photo, a line of text, a clock, live lyrics or a button. Drag notes anywhere, then pick the platter, tonearm, record, background and colors.
+Start with an empty deck and add what you want on it: a playlist, a photo, a line of text, a clock, a countdown, live lyrics or a button. Drag notes anywhere, then pick the platter, tonearm, record, background and colors.
 
 | Night | Seaside | Kite Day |
 |---|---|---|
 | ![Night deck](docs/deck-night.jpg) | ![Seaside deck](docs/deck-coast.jpg) | ![Kite Day deck](docs/deck-kite.jpg) |
 
-These three were made in MPDeck and do not come with it. You can keep up to 8 layouts, and each one remembers its own notes, turntable style, background and accent color. Dark mode and fonts are shared by all of them. To back up a deck or give it to someone, export it as an `.mpdeck` file and import it later.
+These three were made in MPDeck and do not come with it. For a head start, pick one of the 6 built-in samples: Journal, Cheer colour, CD player, Cassette, Coffee shop or Night desk. A sample opens as a new layout, so the one you have stays as it is. You can keep up to 8 layouts, and each one remembers its own notes, turntable style, background and accent color. Dark mode and fonts are shared by all of them. To back up a deck or give it to someone, export it as an `.mpdeck` file and import it later.
 
-Or keep it simple: one background, a favorites button and a search button. The background can be the current album cover, your own picture or a plain color.
+Or keep it simple: one background, a favorites button and a search button. The background can be the current album cover, your own picture, a plain color, ruled paper or a desk lamp glow.
 
 | Album cover as background | Your own picture as background |
 |---|---|
@@ -46,7 +46,7 @@ Short silent videos: [build a deck](Showcase/video/1-build-a-deck.mp4) · [three
 
 ## Features
 
-- **Turntable stage**: up to 8 layouts of notes, playlists, shortcut keys, photos, text, clocks, lyrics, stickers and tape. Accent color, tonearm style, platter material, and fonts can be changed.
+- **Turntable stage**: up to 8 layouts of notes, playlists, shortcut keys, photos, text, clocks, countdowns, lyrics, stickers and tape, plus 6 samples to start from. The record can also be a CD or a cassette. Accent color, tonearm style, platter material, and fonts can be changed.
 - **Library**: playlists, favorites, albums, a playlist crate and a record shelf. Drag files or folders into the window to play them.
 - **Mini player**: a small window with the cover, progress and playback buttons.
 - **Lyrics**: embedded lyrics or an `.lrc` file with the same name as the song, plus a desktop lyrics window. Online lookup through [LRCLIB](https://lrclib.net) is off until you turn it on.

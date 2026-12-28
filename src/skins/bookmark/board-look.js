@@ -1,4 +1,4 @@
-const BD_WAX = `<div class="bd-w"><div class="bd-rot"><div class="bd-face"></div><div class="bd-lbl"></div></div><canvas class="bd-wv" width="760" height="760"></canvas><div class="bd-gls"></div></div>`;
+const BD_WAX = `<div class="bd-w"><div class="bd-rot"><div class="bd-face"></div><div class="bd-lbl"></div></div><div class="bd-tape" aria-hidden="true"><i></i><i></i></div><canvas class="bd-wv" width="760" height="760"></canvas><div class="bd-gls"></div></div>`;
 const BD_ARM = (() => {
   const line = (d, c, w, x = '') => `<path d="${d}" style="fill:none;stroke:${c};stroke-width:${w};stroke-linecap:round;stroke-linejoin:round;${x}"/>`;
   const drop = 'translate:0 calc(.7px + var(--lift)*1px)';
@@ -398,7 +398,7 @@ function bkWaveDraw(ctx, size, _h, cur48) {
 }
 Spec.sel = '.bd-wv';
 Spec.draw = bkWaveDraw;
-Spec.want = () => S.settings.deck.anim === 'wave' && !S.mini && S.current >= 0 && document.visibilityState === 'visible' && !npReduced();
+Spec.want = () => S.settings.deck.anim === 'wave' && !['cd', 'tape'].includes(S.settings.deck.face) && !S.mini && S.current >= 0 && document.visibilityState === 'visible' && !npReduced();
 
 let _bkLookTab = 'combo';
 const BD_LOOK_IMG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01"/></svg>';
@@ -425,7 +425,9 @@ function bkLookView() {
   const op = (k, label, cls, list) => bkLookGroup(k, label, `bd-op ${cls}`, list.map(([v, name, thumb]) => [v, thumb + `<span>${name}</span>`]));
   let body;
   if (tab === 'combo') {
-    body = `<div class="bd-op bd-two" role="radiogroup" aria-label="整套" onkeydown="bkLookKeys(event)">${DECK_COMBOS.map(([name, v], i) => {
+    const sets = boardSets();
+    body = `<h3>${tr('样板（另开一套布局）', 'Samples (adds a layout)')}</h3><div class="bd-op bd-two">${BOARD_SAMPLES.map(s => `<button type="button" data-fk="lk:sample:${s.id}"${sets.active === s.id ? ' aria-current="true"' : ''} title="${tr(...s.hint)}" onclick="bkLook('sample','${s.id}')"><span class="bd-combo" style="background-color:${s.deck.solid}"><span class="bd-dm" data-face="${s.deck.face}" style="--m:${s.deck.color || s.deck.solid}"><i style="--l:${s.accent}"></i></span></span><span>${tr(...s.name)}</span></button>`).join('')}</div>
+      <h3>${tr('配色（改当前这套）', 'Colours (changes this layout)')}</h3><div class="bd-op bd-two" role="radiogroup" aria-label="整套" onkeydown="bkLookKeys(event)">${DECK_COMBOS.map(([name, v], i) => {
       const on = Object.keys(v).every(k => v[k] === d[k]);
       const under = v.bg === 'solid' ? `style="background-color:${v.solid}"` : 'data-img="cu"';
       const disc = `<span class="bd-dm" style="--m:${v.face === 'black' ? '#1f1c19' : v.face === 'cover' ? tint : v.color}"${v.face === 'cover' ? ' data-img="cu"' : ''}>${v.label === 'cover' ? dot('cu', tint) : dot()}</span>`;
@@ -435,14 +437,14 @@ function bkLookView() {
     const k = '#1f1c19';
     body = `<h3>动画</h3>${op('anim', '动画', '', [['arm', '唱臂', bkDm(k, dot() + bkArmThumb(d.arm))], ['wave', '声纹', bkDm(k, dot(), 'bd-wav')], ['roll', '换片', bkDm(k, dot(), 'bd-rol')], ['none', '不动', bkDm(k, dot())]])}
       ${d.anim === 'arm' ? `<h3>唱臂</h3>${op('arm', '唱臂', 'bd-three', [['line', '细线'], ['curve', '弯臂'], ['note', '音符']].map(([v, name]) => [v, name, bkDm(k, dot() + bkArmThumb(v))]))}` : ''}
-      <h3>盘面</h3>${op('face', '盘面', 'bd-three', [['black', '黑胶', bkDm(k, dot())], ['color', '彩胶', bkDm(color(d.color), dot())], ['cover', '封面', `<span class="bd-dm" style="--m:${tint}" data-img="cu">${dot()}</span>`]])}
+      <h3>盘面</h3>${op('face', '盘面', 'bd-three', [['black', '黑胶', bkDm(k, dot())], ['color', '彩胶', bkDm(color(d.color), dot())], ['cover', '封面', `<span class="bd-dm" style="--m:${tint}" data-img="cu">${dot()}</span>`], ['cd', 'CD', bkDm(k, dot(), '', ' data-face="cd"')], ['tape', tr('磁带', 'Cassette'), bkDm(k, dot(), '', ' data-face="tape"')]])}
       ${d.face === 'color' ? bkLookSwatches('color', DECK_VINYL) : ''}
       <h3>中间标签</h3>${op('label', '中间标签', 'bd-three', [['acc', '强调色', bkDm(k, dot())], ['cover', '封面', bkDm(k, dot('cu', tint))], ['img', '我的图', bkDm(k, dot('limg', '#6b6155'))]])}
       <h3>转盘</h3>${op('plat', '转盘', '', [['plain', '默认'], ['wood', '木纹'], ['marble', '大理石'], ['metal', '深色金属']].map(([v, name]) => [v, name, bkDm(k, '', 'bd-pt', ` data-plat="${v}"`)]))}`;
   } else {
-    body = `${op('bg', '背景', 'bd-three', [['cover', '专辑封面', `<span class="bd-dm bd-th" style="--m:${tint}" data-img="cu"></span>`], ['img', '我的图片', `<span class="bd-dm bd-th" style="--m:#6b6155" data-img="img">${d.imgV ? '' : BD_LOOK_IMG}</span>`], ['solid', '纯色', bkDm(color(d.solid), '', 'bd-th')]])}
+    body = `${op('bg', '背景', 'bd-three', [['cover', '专辑封面', `<span class="bd-dm bd-th" style="--m:${tint}" data-img="cu"></span>`], ['img', '我的图片', `<span class="bd-dm bd-th" style="--m:#6b6155" data-img="img">${d.imgV ? '' : BD_LOOK_IMG}</span>`], ['solid', '纯色', bkDm(color(d.solid), '', 'bd-th')], ['ruled', tr('横格纸', 'Ruled paper'), bkDm(color(d.solid), '', 'bd-th bd-th-ruled')], ['lamp', tr('台灯', 'Lamp light'), bkDm(color(d.solid), '', 'bd-th bd-th-lamp')]])}
       ${d.bg === 'img' ? `<button type="button" class="btn bd-wide" data-fk="lk:pick" onclick="bkLook('pick','bg')">${BD_LOOK_IMG}<span>换一张图片</span></button>` : ''}
-      ${d.bg === 'solid' ? bkLookSwatches('solid', DECK_SOLID) : `<h3>摆法</h3>${bkLookGroup('fit', '摆法', 'bd-seg', [['side', '整张靠右'], ['full', '铺满窗口']])}${bkLookRange('blur', '虚化', 40, '')}`}
+      ${DECK_PAINT.includes(d.bg) ? bkLookSwatches('solid', DECK_SOLID) : `<h3>摆法</h3>${bkLookGroup('fit', '摆法', 'bd-seg', [['side', '整张靠右'], ['full', '铺满窗口']])}${bkLookRange('blur', '虚化', 40, '')}`}
       ${bkLookRange('dim', '压暗', 70, '%')}`;
   }
   return `<div class="page-head"><h2>装扮唱台</h2></div>
@@ -461,6 +463,7 @@ function bkLook(k, v) {
   const d = S.settings.deck;
   if (k === 'tab') { _bkLookTab = v; render(); return; }
   if (k === 'pick') return bkDeckPick(v);
+  if (k === 'sample') return A.boardSample(v);
   if (k === 'label' && v === 'img') return bkDeckPick('label');
   if (k === 'bg' && v === 'img' && (!d.imgV || (bkDeckImgs.bg.done && !bkDeckImgs.bg.url))) return bkDeckPick('bg');
   if (k === 'combo') Object.assign(d, DECK_COMBOS[v][1]);

@@ -6,11 +6,11 @@ const vm = require('vm');
 const calls = { theme: 0, save: 0, render: 0, seek: [], drop: [], saved: true };
 const ctx = vm.createContext({
   S: { settings: {}, playlists: [], boards: null, boardSets: null, boardLoaded: false, boardEdit: false, boardAdd: null, boardSel: null, boardConfirm: null, dur: 200000 },
-  bkThemePush: () => calls.theme++, savePersist: () => calls.save++, render: () => calls.render++, tr: zh => zh,
+  bkThemePush: () => calls.theme++, flashNote: () => { }, savePersist: () => calls.save++, render: () => calls.render++, tr: zh => zh, clearSel: () => { },
   seekTo: ms => calls.seek.push(ms), posNow: () => 3000.4, I18N: { 日常: 'Daily' },
   flushSaveNow: () => Promise.resolve(calls.saved), invoke: (c, a) => { calls.drop.push([c, ...a.slots]); return Promise.resolve(); },
 });
-for (const f of ['board.js', 'drag.js', 'deck.js', 'theme.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8'), ctx, { filename: f });
+for (const f of ['board.js', 'samples.js', 'drag.js', 'deck.js', 'theme.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8'), ctx, { filename: f });
 const M = vm.runInContext('({ parseDeck, deckSlot, BOARD_LIMIT, BOARD_KEYS, BOARD_PANEL, boardSleepNext, BOARD_SHAPES, BoardActions, boardItem, parseBoards, defaultBoards, activeBoard, boardFit, boardBox, boardClear, boardPlaceFree, boardPut, boardFixRot, ringFrac, ringKey })', ctx);
 const { S } = ctx;
 Object.assign(S.settings, { deck: M.parseDeck(null), bkAccent: 'clay', bkAccentHex: '#A63D2A' });
@@ -470,5 +470,43 @@ assert.ok(textFace.includes('<p translate="no">&lt;img src=x onerror=alert(1)&gt
   for (let k = 0; k < 100; k++) { const [n, rest] = CR.bkCrateNotch(acc, -6); acc = rest; flips += n; }
   assert.strictEqual(flips, 5);
   same(CR.bkCrateNotch(-100, 30), [0, 30]);
+  {
+    const X = vm.runInContext('({ BOARD_SAMPLES, boardSampleData, boardSampleLook, boardDaysLeft, parseBoards, parseBoardSets, parseDeck, boardDate })', ctx);
+    assert.strictEqual(new Set(X.BOARD_SAMPLES.map(s => s.id)).size, 6);
+    for (const s of X.BOARD_SAMPLES) {
+      assert.match(s.id, /^[a-z0-9]{1,32}$/);
+      const data = X.boardSampleData(s), look = X.boardSampleLook(s);
+      same(X.parseBoards(plain(data)), data);
+      same(X.parseDeck(plain(look.deck)), look.deck);
+      data.list.forEach((p, i) => assert.strictEqual(p.items.length, s.pages[i][1].length, s.id));
+      for (const [k, v] of Object.entries(s.deck)) assert.strictEqual(look.deck[k], v, `${s.id} ${k}`);
+    }
+    S.view = 'library'; A.boardLayouts(true);
+    assert.strictEqual(S.view, 'board'); assert.strictEqual(S.boardLayouts, true);
+    A.boardLayouts(false);
+    S.boardSets = X.parseBoardSets(undefined); S.boards = M.defaultBoards();
+    Object.assign(S.settings, { deck: M.parseDeck(null), bkAccent: 'clay', bkAccentHex: '#A63D2A' });
+    const mine = plain(S.boards), myLook = plain(S.settings), first = X.BOARD_SAMPLES[0];
+    A.boardSample(first.id);
+    assert.strictEqual(S.boardSets.active, first.id);
+    assert.strictEqual(S.settings.bkAccentHex, first.accent);
+    A.boardSample(first.id);
+    assert.strictEqual(S.boardSets.list.length, 2);
+    A.boardSetPick(S.boardSets.list[0].id);
+    same(S.boards, mine); same(S.settings, myLook);
+    A.boardSample('nope');
+    assert.strictEqual(S.boardSets.list.length, 2);
+    while (S.boardSets.list.length < M.BOARD_LIMIT.sets) A.boardSetNew(false);
+    const at = S.boardSets.active;
+    A.boardSample(X.BOARD_SAMPLES[1].id);
+    assert.strictEqual(S.boardSets.active, at);
+
+    const now = new Date(2026, 11, 27, 23, 59);
+    for (const [d, want] of [['2026-12-27', 0], ['2026-12-28', 1], ['2027-01-01', 5], ['2026-12-26', -1], ['', null], ['2026-13-40', null]]) {
+      assert.strictEqual(X.boardDaysLeft(X.boardDate(d), now), want, d);
+    }
+    const it = M.boardItem({ type: 'count', text: '见面', date: '2027-03-01' });
+    same(M.boardItem(plain(it)), it); assert.strictEqual(it.date, '2027-03-01');
+  }
   console.log('board.check: OK');
 })().catch(e => { console.error(e); process.exit(1); });

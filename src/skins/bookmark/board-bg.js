@@ -36,15 +36,19 @@ function bkBgSync() {
       return;
     }
     url = src;
-  } else if (type === 'solid') color = d.solid === 'auto' ? bkTint(bkDeckCover()) : d.solid;
-  const key = type === 'solid' ? `solid|${color}` : `${type}|${d.fit}|${type === 'img' ? d.imgV : url}`;
+  } else if (DECK_PAINT.includes(type)) color = d.solid === 'auto' ? bkTint(bkDeckCover()) : d.solid;
+  const key = color ? `${type}|${color}` : `${type}|${d.fit}|${type === 'img' ? d.imgV : url}`;
   if (bg._want === key) return;
   bg._want = key;
   if (bg.querySelector('.bd-bg-l:not(.bd-out)')?._key === key) return;
-  if (type === 'solid') {
+  if (color) {
     const box = document.createElement('div');
-    box.className = 'bd-bg-s';
-    box.style.background = `radial-gradient(70% 90% at 78% 18%,rgba(255,240,215,.2),transparent),radial-gradient(80% 80% at 10% 100%,rgba(0,0,0,.24),transparent),${color}`;
+    box.className = `bd-bg-s bd-bg-${type}`;
+    const shade = 'radial-gradient(80% 80% at 10% 100%,rgba(0,0,0,.24),transparent)';
+    const paint = type === 'ruled' ? ['repeating-linear-gradient(transparent 0 31px,rgba(120,90,50,.17) 31px 32px)', 'linear-gradient(90deg,transparent 0 72px,rgba(196,88,70,.3) 72px 74px,transparent 74px)']
+      : type === 'lamp' ? ['radial-gradient(34% 52% at 84% 0%,rgba(255,196,110,.42),transparent)', 'radial-gradient(90% 90% at 80% 12%,rgba(255,180,90,.16),transparent 70%)', shade]
+        : ['radial-gradient(70% 90% at 78% 18%,rgba(255,240,215,.2),transparent)', shade];
+    box.style.background = `${paint.join(',')},${color}`;
     bkBgSwap(bg, key, [box]);
     return;
   }
