@@ -3,16 +3,17 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const calls = { save: 0, render: 0, seek: [], drop: [], saved: true };
+const calls = { theme: 0, save: 0, render: 0, seek: [], drop: [], saved: true };
 const ctx = vm.createContext({
-  S: { playlists: [], boards: null, boardSets: null, boardLoaded: false, boardEdit: false, boardAdd: null, boardSel: null, boardConfirm: null, dur: 200000 },
-  savePersist: () => calls.save++, render: () => calls.render++, tr: zh => zh,
+  S: { settings: {}, playlists: [], boards: null, boardSets: null, boardLoaded: false, boardEdit: false, boardAdd: null, boardSel: null, boardConfirm: null, dur: 200000 },
+  bkThemePush: () => calls.theme++, savePersist: () => calls.save++, render: () => calls.render++, tr: zh => zh,
   seekTo: ms => calls.seek.push(ms), posNow: () => 3000.4, I18N: { 日常: 'Daily' },
   flushSaveNow: () => Promise.resolve(calls.saved), invoke: (c, a) => { calls.drop.push([c, ...a.slots]); return Promise.resolve(); },
 });
-for (const f of ['board.js', 'drag.js', 'deck.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8'), ctx, { filename: f });
-const M = vm.runInContext('({ BOARD_LIMIT, BOARD_KEYS, BOARD_PANEL, boardSleepNext, BOARD_SHAPES, BoardActions, boardItem, parseBoards, defaultBoards, activeBoard, boardFit, boardBox, boardClear, boardPlaceFree, boardPut, boardFixRot, ringFrac, ringKey })', ctx);
+for (const f of ['board.js', 'drag.js', 'deck.js', 'theme.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8'), ctx, { filename: f });
+const M = vm.runInContext('({ parseDeck, deckSlot, BOARD_LIMIT, BOARD_KEYS, BOARD_PANEL, boardSleepNext, BOARD_SHAPES, BoardActions, boardItem, parseBoards, defaultBoards, activeBoard, boardFit, boardBox, boardClear, boardPlaceFree, boardPut, boardFixRot, ringFrac, ringKey })', ctx);
 const { S } = ctx;
+Object.assign(S.settings, { deck: M.parseDeck(null), bkAccent: 'clay', bkAccentHex: '#A63D2A' });
 const A = M.BoardActions;
 const plain = v => JSON.parse(JSON.stringify(v));
 const same = (a, b) => assert.deepStrictEqual(plain(a), plain(b));
@@ -407,7 +408,32 @@ assert.ok(textFace.includes('<p translate="no">&lt;img src=x onerror=alert(1)&gt
   const fixed = P.parseBoardSets({ active: 'nope', list: [{ id: 'aa', name: '', data: good }, { id: 'aa' }, null, { id: '../x' }] });
   assert.strictEqual(fixed.list.length, 2);
   assert.strictEqual(fixed.active, fixed.list[0].id);
-  same(fixed.list[1], { id: 'aa', name: '布局', data: good });
+  same({ ...fixed.list[1], look: 0 }, { id: 'aa', name: '布局', look: 0, data: good });
+
+  const look = () => [S.settings.deck.bg, S.settings.deck.imgV, S.settings.bkAccent];
+  const id1 = 1798300000000, id2 = 1798300000001;
+  const set = (bg, imgV, bkAccent) => { Object.assign(S.settings.deck, { bg, imgV }); S.settings.bkAccent = bkAccent; };
+  Object.assign(S, { boards: null, boardSets: null, boardLoaded: true });
+  Object.assign(S.settings, { deck: M.parseDeck(null), bkAccent: 'clay', bkAccentHex: '#A63D2A', bkDark: true, bkFont: 'x' });
+  S.boardSets = P.parseBoardSets({ active: 's1', list: [{ id: 's1' }, { id: 's2', data: plain(good) }] });
+  set('img', id1, 'custom');
+  A.boardSetPick('s2'); assert.deepStrictEqual(look(), ['cover', 0, 'clay']);
+  set('solid', 0, 'cover');
+  A.boardSetPick('s1'); assert.deepStrictEqual(look(), ['img', id1, 'custom']);
+  assert.ok(!S.boardSets.list[0].look && calls.theme);
+  assert.deepStrictEqual([S.settings.bkDark, S.settings.bkFont], [true, 'x']);
+  const saved = plain(S.boardSets);
+  same(P.parseBoardSets(saved), saved);
+  await dropped();
+  A.boardSetNew(true); assert.deepStrictEqual(look(), ['img', id1, 'custom']);
+  set('img', id2, 'custom');
+  A.boardSetPick('s1'); assert.strictEqual(S.settings.deck.imgV, id1);
+  A.boardSetPick(S.boardSets.list[2].id); await dropped();
+  A.boardSetDelete();
+  assert.ok((await dropped()).includes('bg-' + id2));
+  A.boardSetPick('s1'); A.boardSetNew(false); A.boardSetDelete();
+  assert.ok(!(await dropped()).includes('bg-' + id1));
+  assert.deepStrictEqual([M.deckSlot('bg', 3), M.deckSlot('label', id1)], ['bg', 'label-' + id1]);
   const PW = vm.createContext({ S: { settings: {} }, Bus: { emit() {} }, document: { addEventListener() {}, documentElement: { classList: { toggle() {} } } } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../../src/core/ticker.js'), 'utf8'), PW);
   const bat = { charging: true, addEventListener(_, f) { this.f = f; } };

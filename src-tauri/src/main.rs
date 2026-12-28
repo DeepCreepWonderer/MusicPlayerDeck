@@ -1152,8 +1152,12 @@ fn note_slot(slot: &str) -> bool {
     slot.strip_prefix("note-").is_some_and(|id| (1..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
 }
 
+fn look_slot(slot: &str) -> bool {
+    slot.strip_prefix("bg-").or_else(|| slot.strip_prefix("label-")).is_some_and(|id| (1..=16).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn deck_image_name(slot: &str) -> Option<String> {
-    (slot == "bg" || slot == "label" || note_slot(slot)).then(|| format!("deck-{slot}.img"))
+    (slot == "bg" || slot == "label" || look_slot(slot) || note_slot(slot)).then(|| format!("deck-{slot}.img"))
 }
 
 fn deck_image_file(app: &tauri::AppHandle, slot: &str) -> Result<PathBuf, String> {
@@ -1163,7 +1167,7 @@ fn deck_image_file(app: &tauri::AppHandle, slot: &str) -> Result<PathBuf, String
 
 #[tauri::command(async)]
 fn deck_image_drop(app: tauri::AppHandle, slots: Vec<String>) {
-    for slot in slots.iter().filter(|s| note_slot(s)) {
+    for slot in slots.iter().filter(|s| note_slot(s) || look_slot(s)) {
         if let Ok(file) = deck_image_file(&app, slot) {
             let _ = std::fs::remove_file(file);
         }
@@ -1779,6 +1783,11 @@ mod deck_slot_tests {
         assert_eq!(deck_image_name("bg").as_deref(), Some("deck-bg.img"));
         assert_eq!(deck_image_name("label").as_deref(), Some("deck-label.img"));
         assert_eq!(deck_image_name("note-b1x9").as_deref(), Some("deck-note-b1x9.img"));
+        assert_eq!(deck_image_name("bg-1798300000000").as_deref(), Some("deck-bg-1798300000000.img"));
+        assert!(look_slot("label-1798300000000"));
+        for bad in ["bg", "label", "bg-", "bg-1a", "bg-../x", "note-1", "bg-12345678901234567"] {
+            assert!(!look_slot(bad), "{bad}");
+        }
         assert!(note_slot(&format!("note-{}", "a".repeat(32))));
         let long = format!("note-{}", "a".repeat(33));
         for bad in ["", "note-", "note-../x", "note-a/b", "note-a\\b", "note-A", "note-a.img", "note-a b", "note-中", "Note-a", "x", "deck-bg", long.as_str()] {

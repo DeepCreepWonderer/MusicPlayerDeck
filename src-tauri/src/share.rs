@@ -127,10 +127,14 @@ fn read_look_file(p: &Path) -> Result<serde_json::Value, String> {
     Ok(v)
 }
 
+fn look_key(slot: &str) -> &str {
+    slot.split_once('-').map_or(slot, |(kind, _)| kind)
+}
+
 pub fn look_image(p: &Path, slot: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
     let v = read_look_file(p)?;
-    let b64 = v["images"][slot].as_str().ok_or("这不是有效的图片")?;
+    let b64 = v["images"][look_key(slot)].as_str().ok_or("这不是有效的图片")?;
     base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "这不是有效的图片".into())
 }
 
@@ -157,7 +161,7 @@ pub fn save_look(app: tauri::AppHandle, path: String, mut look: serde_json::Valu
     for slot in &images {
         let file = crate::deck_image_file(&app, slot)?;
         let bytes = std::fs::read(file).map_err(|_| "读不到已保存的图片")?;
-        look["images"][slot.as_str()] = base64::engine::general_purpose::STANDARD.encode(bytes).into();
+        look["images"][look_key(slot)] = base64::engine::general_purpose::STANDARD.encode(bytes).into();
     }
     write_atomic(p, &serde_json::to_vec(&look).map_err(|_| "保存失败")?)
 }
@@ -330,6 +334,8 @@ mod tests {
         let f = dir.path().join("a.mpdeck");
         std::fs::write(&f, br#"{"kind":"mpdeck-look","images":{"bg":"aGk="}}"#).unwrap();
         assert_eq!(look_image(&f, "bg").unwrap(), b"hi");
+        assert_eq!(look_image(&f, "bg-1798300000000").unwrap(), b"hi");
+        assert_eq!((look_key("bg-1798300000000"), look_key("label")), ("bg", "label"));
         assert!(look_image(&f, "label").is_err());
         assert_eq!(read_look(f.to_string_lossy().into_owned()).unwrap()["images"], serde_json::json!(["bg"]));
         std::fs::write(&f, b"{}").unwrap();

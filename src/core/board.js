@@ -203,13 +203,18 @@ function boardSets() {
   }
   return S.boardSets;
 }
+const boardLook = () => ({ deck: { ...S.settings.deck }, bkAccent: S.settings.bkAccent, bkAccentHex: S.settings.bkAccentHex });
+function boardParseLook(l) {
+  const { bkAccent, bkAccentHex } = themeFields(l);
+  return { deck: parseDeck(l.deck), bkAccent, bkAccentHex };
+}
 function parseBoardSets(d) {
   if (!d || !Array.isArray(d.list)) return null;
   const seen = new Set(), list = [];
   for (const s of d.list) {
     if (!s || !boardIsId(s.id) || seen.has(s.id)) continue;
     seen.add(s.id);
-    list.push({ id: s.id, name: boardSetName(s.name), ...(s.id !== d.active && s.data && { data: s.data }) });
+    list.push({ id: s.id, name: boardSetName(s.name), ...(s.id !== d.active && { look: boardParseLook(s.look && typeof s.look === 'object' ? s.look : boardLook()), ...(s.data && { data: s.data }) }) });
   }
   let active = d.active;
   if (!seen.has(active)) { active = boardId(); list.unshift({ id: active, name: boardSetName() }); }
@@ -229,9 +234,11 @@ function boardLoad(id) {
   activeBoard();
   const sets = boardSets(), to = sets.list.find(s => s.id === id);
   if (!to || id === sets.active) return false;
-  sets.list.find(s => s.id === sets.active).data = S.boards;
+  Object.assign(sets.list.find(s => s.id === sets.active), { data: S.boards, look: boardLook() });
+  if (to.look) Object.assign(S.settings, to.look);
   S.boards = parseBoards(to.data) || boardBlank();
   delete to.data;
+  delete to.look;
   sets.active = id;
   S.boardSel = S.boardAdd = S.boardConfirm = null;
   return true;
@@ -239,10 +246,12 @@ function boardLoad(id) {
 const boardEveryItem = () => [S.boards, ...(S.boardSets?.list || []).map(s => s.data)]
   .flatMap(b => (Array.isArray(b?.list) ? b.list : [])).flatMap(p => p?.items || []);
 const boardImgs = d => new Set(Array.from((JSON.stringify(d) || '').matchAll(/"img":"([a-z0-9]{1,32})"/g), m => m[1]));
-function boardDropImages(gone) {
+function boardDropImages(gone, goneDeck) {
   if (!S.boardLoaded) return;
   const used = boardImgs([S.boards, S.boardSets]);
-  const slots = [...boardImgs(gone)].filter(k => !used.has(k)).map(k => 'note-' + k);
+  const kept = new Set([S.settings.deck, ...(S.boardSets?.list || []).map(s => s.look?.deck)].flatMap(deckOwnSlots));
+  const slots = [...boardImgs(gone)].filter(k => !used.has(k)).map(k => 'note-' + k)
+    .concat(deckOwnSlots(goneDeck).filter(k => !kept.has(k)));
   if (slots.length) flushSaveNow().then(ok => ok && invoke('deck_image_drop', { slots })).catch(() => { });
 }
 function boardSetImg(id, key) {
@@ -341,12 +350,12 @@ const BoardActions = {
     if (it) { it.text = boardClip(v); savePersist(); }
   },
   boardLayouts(on) { S.boardLayouts = !!on; S.boardAdd = null; render(); },
-  boardSetPick(id) { if (boardLoad(id)) { savePersist(); render(); } },
+  boardSetPick(id) { if (boardLoad(id)) { savePersist(); bkThemePush(); render(); } },
   boardSetNew(copy) {
     activeBoard();
     const sets = boardSets(), id = boardId();
     if (sets.list.length >= BOARD_LIMIT.sets) return;
-    sets.list.push({ id, name: tr('布局', 'Layout') + ' ' + (sets.list.length + 1), data: copy ? boardClone(S.boards) : boardBlank() });
+    sets.list.push({ id, name: tr('布局', 'Layout') + ' ' + (sets.list.length + 1), data: copy ? boardClone(S.boards) : boardBlank(), look: boardLook() });
     BoardActions.boardSetPick(id);
   },
   boardSetRename(id, v) {
@@ -358,6 +367,6 @@ const BoardActions = {
     if (list.length < 2) return;
     boardLoad(list[i ? i - 1 : 1].id);
     const [gone] = list.splice(i, 1);
-    savePersist(); render(); boardDropImages(gone.data);
+    savePersist(); bkThemePush(); render(); boardDropImages(gone.data, gone.look?.deck);
   },
 };

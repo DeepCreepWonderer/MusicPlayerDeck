@@ -35,21 +35,23 @@ function bkDeckImg(slot) {
   if (c.v !== v) {
     Object.assign(c, { v, url: null, done: false });
     const end = url => { if (c.v !== v) return; Object.assign(c, { url, done: true }); bkBgSync(); };
-    invoke('deck_image', { slot }).then(end, () => end(null));
+    invoke('deck_image', { slot: deckSlot(slot, v) }).then(end, () => end(null));
   }
   return c.url;
 }
 async function bkDeckPick(slot) {
   const path = await TAURI.dialog.open({ directory: false, multiple: false, title: tr('选择图片', 'Choose image'), filters: [{ name: tr('图片', 'Images'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
   if (!path) return;
+  const v = Date.now();
   let url;
-  try { url = await invoke('deck_image', { slot, path }); }
+  try { url = await invoke('deck_image', { slot: deckSlot(slot, v), path }); }
   catch (e) { flashNote(tr(String(e), I18N[e] || String(e))); return; }
   const d = S.settings.deck, key = slot === 'bg' ? 'imgV' : 'limgV';
-  d[key] += 1;
-  Object.assign(bkDeckImgs[slot], { v: d[key], url, done: true });
+  const was = { ...d };
+  d[key] = v;
+  Object.assign(bkDeckImgs[slot], { v, url, done: true });
   if (slot === 'bg') { d.bg = 'img'; d.fit = 'full'; } else d.label = 'img';
-  savePersist(); render();
+  savePersist(); render(); boardDropImages(null, was);
 }
 
 let _bkShotBusy = false;
@@ -80,7 +82,7 @@ async function bkLookExport() {
   try {
     const path = await TAURI.dialog.save({ title: tr('导出布局', 'Export layout'), defaultPath: tr('我的唱台', 'My deck') + '.mpdeck', filters: BK_LOOK_FILTER() });
     if (!path) return;
-    await invoke('save_look', { path, look, images });
+    await invoke('save_look', { path, look, images: images.map(k => deckSlot(k, S.settings.deck[k === 'bg' ? 'imgV' : 'limgV'])) });
     flashNote(tr('布局已导出', 'Layout exported'));
   } catch (e) { noteErr(e); }
 }
@@ -98,19 +100,21 @@ async function bkLookApply() {
   const m = S.lookImport, d = m.deck;
   S.lookImport = null; render();
   let err = null;
+  const was = { ...S.settings.deck };
   for (const [slot, key, plain] of [['bg', 'imgV', 'cover'], ['label', 'limgV', 'acc']]) {
     if (d[slot] !== 'img') continue;
     try {
       if (!m.images.includes(slot)) throw '布局里的图片用不了';
-      const url = await invoke('deck_image', { slot, path: m.path });
-      Object.assign(bkDeckImgs[slot], { v: ++d[key], url, done: true });
+      const v = Date.now(), url = await invoke('deck_image', { slot: deckSlot(slot, v), path: m.path });
+      d[key] = v;
+      Object.assign(bkDeckImgs[slot], { v, url, done: true });
     } catch (e) { err = e; d[slot] = plain; }
   }
   Object.assign(S.settings, { deck: d }, m.theme);
   bkDarkSync(); bkThemePush();
   const old = S.boards;
   S.boards = m.boards; S.boardSel = null; S.boardAdd = null; S.boardConfirm = null;
-  savePersist(); render(); boardDropImages(old);
+  savePersist(); render(); boardDropImages(old, was);
   if (S.settings.deskLyric) pushDeskLyric(true);
   if (err) noteErr(err); else flashNote(tr('布局已导入', 'Layout imported'));
 }

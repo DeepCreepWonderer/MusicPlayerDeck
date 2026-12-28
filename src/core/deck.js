@@ -16,6 +16,9 @@ function parseDeck(raw) {
   }
   return d;
 }
+const DECK_ID_MIN = 1e12;
+const deckSlot = (kind, v) => v >= DECK_ID_MIN ? `${kind}-${v}` : kind;
+const deckOwnSlots = d => [['bg', d?.imgV], ['label', d?.limgV]].filter(([, v]) => v >= DECK_ID_MIN).map(([k, v]) => deckSlot(k, v));
 function deckEff(d, hasCover, hasLimg) {
   return {
     face: d.face === 'cover' && !hasCover ? 'color' : d.face,

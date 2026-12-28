@@ -24,7 +24,7 @@ Start with an empty deck and add what you want on it: a playlist, a photo, a lin
 |---|---|---|
 | ![Night deck](docs/deck-night.jpg) | ![Seaside deck](docs/deck-coast.jpg) | ![Kite Day deck](docs/deck-kite.jpg) |
 
-These three were made in MPDeck and do not come with it. You can keep up to 8 note layouts. The turntable style, background and colors are shared by all of them; to keep a complete deck, notes and style together, export it as an `.mpdeck` file and import it later.
+These three were made in MPDeck and do not come with it. You can keep up to 8 layouts, and each one remembers its own notes, turntable style, background and accent color. Dark mode and fonts are shared by all of them. To back up a deck or give it to someone, export it as an `.mpdeck` file and import it later.
 
 Or keep it simple: one background, a favorites button and a search button. The background can be the current album cover, your own picture or a plain color.
 
