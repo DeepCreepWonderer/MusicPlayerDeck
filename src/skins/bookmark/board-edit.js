@@ -5,11 +5,14 @@ Object.assign(BD_ICON, {
   progress: 'M3 12h18M10 8v8',
   quality: 'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4',
   deco: 'M12 3.5l2.5 5.3 5.8.7-4.3 4 1.1 5.7-5.1-2.9-5.1 2.9 1.1-5.7-4.3-4 5.8-.7z',
+  mood: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 10h.01M15 10h.01M8.5 14.5q3.5 3 7 0',
+  topage: 'M5 12h14M13 6l6 6-6 6',
 });
 const BD_SHAPE_NAME = { square: ['方块', 'Square'], capsule: ['胶囊', 'Capsule'], circle: ['圆形', 'Circle'], fold: ['折角', 'Folded'], bookmark: ['书签', 'Bookmark'], arch: ['拱门', 'Arch'] };
 const BD_TONE_NAME = { paper: ['纸色', 'Paper'], acc: ['强调色', 'Accent'], ink: ['墨色', 'Ink'], soft: ['淡彩', 'Tint'] };
 const BD_DECO_NAME = { '': ['无装饰', 'No decoration'], 'tape-kraft': ['米色胶带', 'Kraft tape'], 'tape-rose': ['红色胶带', 'Red tape'], 'tape-sage': ['绿色胶带', 'Green tape'], pin: ['图钉', 'Pin'], star: ['星星贴纸', 'Star sticker'], heart: ['爱心贴纸', 'Heart sticker'], cup: ['咖啡杯', 'Coffee cup'] };
-const BD_CARD_NAME = { now: ['歌名卡', 'Song card'], fav: ['收藏本曲', 'Favorite track'], quality: ['音质', 'Quality'], lyric: ['当前歌词', 'Current lyric'], clock: ['时钟', 'Clock'], text: ['文字', 'Text'], photo: ['照片', 'Photo'], count: ['倒数日', 'Countdown'] };
+const BD_CARD_NAME = { now: ['歌名卡', 'Song card'], fav: ['收藏本曲', 'Favorite track'], quality: ['音质', 'Quality'], lyric: ['当前歌词', 'Current lyric'], clock: ['时钟', 'Clock'], text: ['文字', 'Text'], photo: ['照片', 'Photo'], count: ['倒数日', 'Countdown'], mood: ['心情', 'Mood'] };
+const BD_MOOD_NAME = { joy: ['开心', 'Happy'], good: ['不错', 'Good'], calm: ['平静', 'Calm'], low: ['低落', 'Low'], upset: ['烦躁', 'Upset'] };
 const BD_PANEL_NAME = { find: ['找歌', 'Find music'], sound: ['声音与定时', 'Sound & timer'], tool: ['外观与工具', 'Look & tools'] };
 const BD_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -48,7 +51,7 @@ function bdSave(id, v, toTop) {
   const items = activeBoard().items, i = items.findIndex(it => it.id === id);
   if (i < 0) return;
   const { x, y, w, h, r } = v;
-  Object.assign(items[i], { x, y, w, h, r });
+  Object.assign(boardGeo(items[i]), { x, y, w, h, r });
   if (toTop) items.push(...items.splice(i, 1));
   savePersist();
 }
@@ -59,10 +62,11 @@ function bdStyle(el, it) {
 }
 
 function bkBoardEnter(target) {
-  if (S.side.on) return;
-  const id = target.closest('.bd-item')?.dataset.bd;
-  if (id) S.boardSel = id;
-  A.boardEdit(true); bdShow(id);
+  let id = target.closest('.bd-item')?.dataset.bd;
+  A.boardEdit(true);
+  if (id && !boardFind(id)) id = boardSideId(id);
+  if (id && boardFind(id)) S.boardSel = id;
+  bdShow(id);
 }
 function bdHold(e) {
   const target = e.target;
@@ -91,7 +95,7 @@ function bdDown(e) {
   const canvas = e.target.closest('.bd-canvas');
   if (!canvas) return;
   e.preventDefault();
-  const c = canvas.getBoundingClientRect(), el = e.target.closest('.bd-item'), it = el && boardFind(el.dataset.bd);
+  const c = canvas.getBoundingClientRect(), el = e.target.closest('.bd-item'), found = el && boardFind(el.dataset.bd), it = found && boardSeen(found);
   if (!it) {
     document.activeElement?.blur();
     if (S.boardSel) A.boardSelect(null);
@@ -138,7 +142,7 @@ function bdKeys(e) {
   const el = e.target.closest('.bd-item'), d = BD_ARROWS[e.key], turn = e.key === '[' ? -3 : e.key === ']' ? 3 : 0;
   if (!el || !(d || turn || e.key === 'Delete')) return;
   e.preventDefault(); e.stopPropagation();
-  const id = el.dataset.bd, it = boardFind(id);
+  const id = el.dataset.bd, found = boardFind(id), it = found && boardSeen(found);
   if (!it) return;
   if (e.key === 'Delete') return bkBoardDel(id);
   const cv = boardCanvas();
@@ -166,7 +170,7 @@ function bkBoardPick(type, arg) {
   const cv = boardCanvas();
   A.boardAdd(type, arg, _bdShape, cv);
   const it = S.boardSel && boardFind(S.boardSel);
-  if (it) bdSave(it.id, bdLift(it, cv));
+  if (it) bdSave(it.id, bdLift(boardSeen(it), cv));
   bdShow(S.boardSel);
 }
 function bkBoardStyle(act, id, v) { A[act](id, v); bdShow(id); }
@@ -178,7 +182,7 @@ function bkBoardDecoToggle(id) {
 }
 function bkBoardType(id, v) {
   A.boardText(id, v);
-  const p = app.querySelector(`.bd-item[data-bd="${CSS.escape(id)}"] :is(.bd-text p, .bd-count span)`), it = boardFind(id);
+  const p = app.querySelector(`.bd-item[data-bd="${CSS.escape(id)}"] :is(.bd-text p, .bd-count span, .bd-mood p)`), it = boardFind(id);
   if (p && it) p.textContent = it.text;
 }
 
@@ -186,6 +190,19 @@ function bkBoardDay(id, v) {
   A.boardDay(id, v);
   const f = app.querySelector(`.bd-item[data-bd="${CSS.escape(id)}"] .bd-count`), it = boardFind(id);
   if (f && it) { f.dataset.date = it.date; bkBoardClock(); }
+  const t = app.querySelector(`.bd-item[data-bd="${CSS.escape(id)}"] .bd-mood time`);
+  if (t && it) t.textContent = bkMoodDate(it.date);
+}
+
+function bkMoodToday() {
+  A.boardMoodToday();
+  const it = S.boardSel && boardFind(S.boardSel);
+  if (!it) return;
+  if (it.id === _bdMoodNew) bdSave(it.id, bdLift(boardSeen(it), boardCanvas()));
+  renderNow();
+  const box = app.querySelector(`[data-sk="nt:${CSS.escape(it.id)}"]`);
+  box?.focus({ preventScroll: true });
+  box?.setSelectionRange(box.value.length, box.value.length);
 }
 
 function bkBoardDel(id) {
@@ -208,8 +225,9 @@ function bdFloat(it) {
     <button type="button" data-fk="bd:deco" aria-label="${tr('装饰', 'Decoration')}" title="${tr('装饰', 'Decoration')}" aria-expanded="${_bdDeco === it.id}" onclick="bkBoardDecoToggle('${id}')">${bkBdIc('deco')}</button>
     ${bdIconBtn('del', '移除', `bkBoardDel('${id}')`, bkBdIc('x'))}
     ${_bdDeco === it.id ? `<div class="bd-decos" role="group" aria-label="${tr('装饰', 'Decoration')}">${['', ...BOARD_DECOS].map(d => bdIconBtn('deco-' + (d || 'none'), tr(...BD_DECO_NAME[d]), `bkBoardStyle('boardDeco','${id}','${d}')`, d ? bkDeco(d) : '<s class="bd-dot bd-dot-none"></s>', (it.deco || '') === d)).join('')}</div>` : ''}
-    ${it.type === 'text' || it.type === 'count' ? `<textarea translate="no" data-sk="nt:${esc(it.id)}" rows="3" maxlength="${BOARD_LIMIT.text}" aria-label="${tr('便签文字', 'Note text')}" placeholder="${tr('写点什么', 'Write something')}" oninput="if(!imeBusy(this))bkBoardType('${id}',this.value)">\n${esc(it.text)}</textarea>` : ''}
-    ${it.type === 'count' ? `<input type="date" data-sk="nd:${esc(it.id)}" min="1900-01-01" max="9999-12-31" aria-label="${tr('日期', 'Date')}" value="${esc(it.date)}" oninput="bkBoardDay('${id}',this.value)"/>` : ''}
+    ${it.type === 'mood' ? `<div class="bd-moods" role="group" aria-label="${tr('心情', 'Mood')}">${BOARD_MOODS.map(m => bdIconBtn('mood-' + m, tr(...BD_MOOD_NAME[m]), `bkBoardStyle('boardMood','${id}','${m}')`, bkMoodFace(m), it.mood === m)).join('')}${boardDoc().list.length > 1 ? '<i></i>' + bdIconBtn('topage', tr('挪到下一页', 'Move to next page'), `bkBoardStyle('boardItemNext','${id}')`, bkBdIc('topage')) : ''}</div>` : ''}
+    ${['text', 'count', 'mood'].includes(it.type) ? `<textarea translate="no" data-sk="nt:${esc(it.id)}" rows="3" maxlength="${BOARD_LIMIT.text}" aria-label="${tr('便签文字', 'Note text')}" placeholder="${it.type === 'mood' ? tr('今天过得怎么样', 'How was your day') : tr('写点什么', 'Write something')}" oninput="if(!imeBusy(this))bkBoardType('${id}',this.value)">\n${esc(it.text)}</textarea>` : ''}
+    ${it.type === 'count' || it.type === 'mood' ? `<input type="date" data-sk="nd:${esc(it.id)}" min="1900-01-01" max="9999-12-31" aria-label="${tr('日期', 'Date')}" value="${esc(it.date)}" oninput="bkBoardDay('${id}',this.value)"/>` : ''}
   </div>`;
 }
 function bdPop() {
@@ -225,7 +243,7 @@ function bdPop() {
   </div>`;
 }
 function bkBoardEditUi() {
-  const page = activeBoard(), a = document.activeElement;
+  const page = activeBoard(), pages = boardDoc().list, a = document.activeElement;
   const name = a?.dataset?.page === page.id ? a.value : boardPageTitle(page.name);
   const sel = page.items.find(it => it.id === S.boardSel);
   if (_bdDeco !== sel?.id) _bdDeco = null;
@@ -233,10 +251,11 @@ function bkBoardEditUi() {
   return `<div class="bd-bar" role="toolbar" aria-label="编辑便签">
     ${btn('add', '贴按键', 'bkBoardOpenAdd()', page.items.length >= BOARD_LIMIT.items, 'plus')}
     <input class="bd-name" data-page="${esc(page.id)}" value="${esc(name)}" maxlength="${BOARD_LIMIT.name}" aria-label="便签名字" title="便签名字" ${imeField('A.boardPageName')}/>
-    ${btn('new', '新建便签', 'A.boardPageAdd()', S.boards.list.length >= BOARD_LIMIT.pages)}
-    ${btn('drop', '删除便签', `A.boardAsk('drop')`, S.boards.list.length < 2)}
-    ${btn('reset', tr('恢复默认', 'Reset'), `A.boardAsk('reset')`)}
+    ${btn('new', '新建便签', 'A.boardPageAdd()', pages.length >= BOARD_LIMIT.pages)}
+    ${btn('drop', '删除便签', `A.boardAsk('drop')`, pages.length < 2)}
+    ${S.side.on ? btn('follow', tr('恢复跟随', 'Follow main'), `A.boardAsk('side')`) : btn('reset', tr('恢复默认', 'Reset'), `A.boardAsk('reset')`)}
     ${btn('sets', tr('布局', 'Layouts'), 'A.boardLayouts(true)')}
+    ${S.settings.deck.bg === 'img' && S.settings.deck.imgV ? btn('adj', tr('调整照片', 'Adjust photo'), 'bkBgAdjust(true)') : ''}
     ${btn('done', '完成', 'A.boardEdit(false)')}
   </div>${sel ? bdFloat(sel) : ''}${S.boardAdd ? bdPop() : ''}`;
 }

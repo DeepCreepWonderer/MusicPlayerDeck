@@ -53,12 +53,15 @@ async function playDropped(items) {
 function lookData(images) {
   activeBoard();
   const { imgV, limgV, ...deck } = S.settings.deck;
-  const used = new Set(S.boards.list.flatMap(p => p.items).map(it => it.ref));
+  const strip = b => ({ ...b, list: b.list.map(p => ({ ...p, items: p.items.filter(it => it.type !== 'mood') })) });
+  const boards = strip(S.boards);
+  if (boards.side) boards.side = strip(boards.side);
+  const used = new Set([boards, boards.side].flatMap(b => b?.list || []).flatMap(p => p.items).map(it => it.ref));
   return {
     look: {
       app: 'MPDeck', v: 1, deck, accent: S.settings.bkAccent, dark: S.settings.bkDark, accentHex: S.settings.bkAccentHex,
       mode: S.settings.bkMode, darkFrom: S.settings.bkDarkFrom, darkTo: S.settings.bkDarkTo, font: S.settings.bkFont,
-      boards: JSON.parse(JSON.stringify(S.boards, (k, v) => (k === 'img' ? undefined : v))),
+      boards: JSON.parse(JSON.stringify(boards, (k, v) => (k === 'img' ? undefined : v))),
       lists: Object.fromEntries(S.playlists.filter(p => used.has(p.id)).map(p => [p.id, p.name])),
     },
     images: images.filter(k => deck[k] === 'img'),
@@ -73,19 +76,25 @@ function lookParse(raw) {
   delete boards.legacy;
   boards.list = boards.list.slice(0, BOARD_LIMIT.pages);
   if (!boards.list.some(p => p.id === boards.active)) boards.active = boards.list[0].id;
-  for (const p of boards.list) {
+  if (boards.side) {
+    boards.side = boardCopy(boards.side);
+    boards.side.list = boards.side.list.slice(0, BOARD_LIMIT.pages);
+    if (!boards.side.list.some(p => p.id === boards.side.active)) boards.side.active = boards.side.list[0].id;
+  }
+  for (const p of [...boards.list, ...(boards.side?.list || [])]) {
     p.items = p.items.slice(0, BOARD_LIMIT.items).filter(it => {
       delete it.img;
+      if (it.type === 'mood') return false;
       if (it.type !== 'playlist') return true;
       const mine = boardHas(lists, it.ref) && S.playlists.find(x => x.name === lists[it.ref]);
       if (mine) it.ref = mine.id; else lost++;
       return !!mine;
     });
   }
-  const { imgV, limgV } = S.settings.deck;
+  const { imgV, limgV, bgX, bgY, bgZ } = S.settings.deck;
   const theme = themeFields({ bkAccent: raw.accent, bkAccentHex: raw.accentHex, bkDark: raw.dark === true, bkMode: raw.mode, bkDarkFrom: raw.darkFrom, bkDarkTo: raw.darkTo, bkFont: raw.font });
   return {
-    boards, images, lost, deck: { ...parseDeck(raw.deck), imgV, limgV },
+    boards, images, lost, deck: { ...parseDeck({ bgX, bgY, bgZ, ...raw.deck }), imgV, limgV },
     theme, accent: theme.bkAccent, dark: theme.bkDark,
   };
 }

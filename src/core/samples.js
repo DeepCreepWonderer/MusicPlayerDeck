@@ -89,6 +89,6 @@ function boardSampleData(smp) {
   return { v: 2, active: list[0].id, list, rot: 1 };
 }
 function boardSampleLook(smp) {
-  const { imgV, limgV } = S.settings.deck;
-  return { deck: parseDeck({ ...deckDefaults(), ...smp.deck, imgV, limgV }), bkAccent: 'custom', bkAccentHex: smp.accent };
+  const { imgV, limgV, bgX, bgY, bgZ } = S.settings.deck;
+  return { deck: parseDeck({ ...deckDefaults(), ...smp.deck, imgV, limgV, bgX, bgY, bgZ }), bkAccent: 'custom', bkAccentHex: smp.accent };
 }

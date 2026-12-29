@@ -182,7 +182,11 @@ same(D.parseDeck({ anim: 'wave', color: 'auto', solid: '#AbCdEf', blur: 99.6, di
 assert.notStrictEqual(D.deckDefaults(), D.deckDefaults());
 same(D.deckEff({ face: 'cover', label: 'img' }, false, false), { face: 'color', label: 'acc' });
 same(D.deckEff({ face: 'cover', label: 'cover' }, true, false), { face: 'cover', label: 'cover' });
-for (const [, v] of D.DECK_COMBOS) { const { imgV, limgV, ...rest } = D.parseDeck(v); same(rest, v); }
+for (const [, v] of D.DECK_COMBOS) { const { imgV, limgV, bgX, bgY, bgZ, ...rest } = D.parseDeck(v); same(rest, v); }
+const pos = raw => { const d = D.parseDeck(raw); return [d.bgX, d.bgY, d.bgZ]; };
+same(pos({ imgV: 5 }), [50, 50, 100]);
+same(pos({ bgX: -3, bgY: 120, bgZ: 40 }), [0, 100, 100]);
+same(pos({ bgX: 33.333, bgY: 0, bgZ: 999 }), [33.33, 0, 300]);
 
 same([D.parseDeck({ anim: 'wave' }).arm, D.parseDeck({ anim: 'wave' }).plat], ['line', 'plain']);
 same([D.parseDeck({ arm: 'silver', plat: 'toString' }).arm, D.parseDeck({ arm: 1, plat: null }).plat], ['line', 'plain']);
@@ -533,9 +537,54 @@ assert.ok(textFace.includes('<p translate="no">&lt;img src=x onerror=alert(1)&gt
         assert.ok(s.width <= m.width && m.width <= l.width, ratio);
         assert.ok(l.width + rw > area.width || l.height + rh > area.height, ratio + ' 大档没贴满');
       }
-  const before = plain(S.boards);
-  S.side.on = true; A.boardEdit(true); assert.ok(!S.boardEdit, '副屏模式里不许编辑'); S.side.on = false;
-  same(S.boards, before);
+  {
+    Object.assign(S, { boards: M.defaultBoards(), boardSets: null, boardLoaded: true, boardEdit: false });
+    Object.assign(ctx, { innerWidth: 432, innerHeight: 768, app: { querySelector: () => null } });
+    const items = () => [S.boards, S.boards.side].flatMap(b => b?.list || []).flatMap(p => p.items);
+    const main = plain(S.boards);
+    S.side.on = true;
+    A.boardEdit(true); assert.ok(S.boardEdit && S.boards.side);
+    assert.strictEqual(new Set(items().map(i => i.id)).size, items().length, '主副两份 id 重号');
+    A.boardEdit(false); same(S.boards, main);
+    A.boardEdit(true);
+    const first = M.activeBoard().items[0].id;
+    A.boardTone(first, 'ink'); A.boardEdit(false);
+    assert.ok(S.boards.side, '改过就留下');
+    same({ ...S.boards, side: undefined }, { ...main, side: undefined });
+    const side = plain(S.boards.side);
+    S.side.on = false; A.boardEdit(true); A.boardTone(S.boards.list[0].items[1].id, 'ink'); A.boardEdit(false);
+    same(S.boards.side, side);
+    same(M.parseBoards(plain(S.boards)), S.boards);
+    same(vm.runInContext('boardClone', ctx)(S.boards).side.list.length, side.list.length);
+    S.side.on = true;
+    A.boardMoodToday(); const mood = S.boardSel;
+    assert.ok(mood); A.boardText(mood, '好天'); A.boardMood(mood, 'joy'); A.boardEdit(false);
+    A.boardMoodToday(); assert.strictEqual(S.boardSel, mood); A.boardEdit(false);
+    const it = () => items().find(i => i.id === mood), at916 = plain(it().at['9:16']);
+    S.side.ratio = '1:1'; A.boardEdit(true); assert.ok(!it().at['1:1'], '窗口还是旧比例时不记'); A.boardEdit(false);
+    Object.assign(ctx, { innerWidth: 720, innerHeight: 720 }); A.boardEdit(true); assert.ok(it().at['1:1']); A.boardEdit(false); same(it().at['9:16'], at916);
+    S.side.ratio = '9:16'; Object.assign(ctx, { innerWidth: 432, innerHeight: 768 });
+    same(M.parseBoards(plain(S.boards)), S.boards);
+    A.boardEdit(true); A.boardDelete(mood); A.boardEdit(false);
+    const n = items().length;
+    A.boardMoodToday(); A.boardEdit(false); assert.strictEqual(items().length, n);
+    A.boardEdit(true); const pg = M.activeBoard(), keep = pg.items, one = keep[0];
+    pg.items = Array.from({ length: M.BOARD_LIMIT.items || 24 }, (_, i) => ({ ...one, id: 'full' + i, type: 'key' }));
+    S.boardSel = 'full0'; A.boardMoodToday(); assert.strictEqual(S.boardSel, null); pg.items = keep; A.boardEdit(false);
+    A.boardEdit(true); A.boardPageAdd(); const to = S.boards.side.active;
+    A.boardPageTurn(S.boards.side.list[0].id);
+    const mv = M.activeBoard().items[0].id;
+    A.boardItemNext(mv); assert.ok(S.boards.side.list[1].items.some(i => i.id === mv) && to); A.boardEdit(false);
+    A.boardReset(); assert.ok(S.boards.side, '恢复默认不动副屏');
+    A.boardSideDrop(); assert.ok(!S.boards.side);
+    A.boardEdit(true); A.boardTone(M.activeBoard().items[0].id, 'ink');
+    S.side.ratio = '1:1'; Object.assign(ctx, { innerWidth: 720, innerHeight: 720 });
+    S.view = 'look'; assert.strictEqual(vm.runInContext('boardSideFit', ctx)(), false);
+    S.view = 'board'; assert.ok(M.activeBoard().items.every(i => !i.at?.['1:1']));
+    A.boardSetNew(true); assert.strictEqual(S.boardEdit, false);
+    A.boardSetDelete(); S.side.ratio = '9:16';
+    S.side.on = false;
+  }
   const put = [];
   const scr = x => ({ position: { x, y: 0 }, size: { width: 1920, height: 1080 }, scaleFactor: 1, workArea: { position: { x, y: 0 }, size: { width: 1920, height: 1032 } } });
   const list = [scr(0), scr(1920)];
@@ -550,5 +599,21 @@ assert.ok(textFace.includes('<p translate="no">&lt;img src=x onerror=alert(1)&gt
   same(await fit(100, 50), [100, 50]);
   assert.ok((await fit(100, 50, list[1]))[0] > 1920, '换屏应在新屏居中');
   assert.ok((await fit(null, null, list[0]))[0] > 100, '首次应居中');
+  const adj = () => S.bgAdjust = { view: 'board' };
+  for (const on of [true, false]) { adj(); A.boardEdit(on); assert.strictEqual(S.bgAdjust, null); }
+  adj(); A.boardMoodToday(); assert.strictEqual(S.bgAdjust, null);
+  A.boardEdit(false);
+  const rs = fs.readFileSync(path.join(__dirname, '../../src/skins/bookmark/render.js'), 'utf8');
+  const from = rs.indexOf("window.addEventListener('keydown'"), log = [];
+  let esc;
+  Object.assign(ctx, { window: { addEventListener: (_, f) => { esc = f; } }, bkBgAdjust: () => log.push('adj') });
+  vm.runInContext(rs.slice(from, rs.indexOf("Bus.on('progress'", from)), ctx);
+  Object.assign(ctx.A = {}, { closeAddMenu: () => log.push('menu'), closeEq: () => log.push('eq'), closeQueue: () => log.push('queue') });
+  Object.assign(S, { view: 'board', mini: false, menu: {}, plMenu: {}, albMenu: {}, np: {}, edit: {}, plPick: {} });
+  for (const open of [{ addMenu: { open: true } }, { eqOpen: true }, { queueOpen: true }, {}]) {
+    Object.assign(S, { addMenu: {}, eqOpen: false, queueOpen: false, bgAdjust: {} }, open);
+    esc({ key: 'Escape' });
+  }
+  same(log, ['menu', 'eq', 'queue', 'adj']);
   console.log('board.check: OK');
 })().catch(e => { console.error(e); process.exit(1); });

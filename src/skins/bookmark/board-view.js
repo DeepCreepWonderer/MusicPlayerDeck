@@ -157,6 +157,7 @@ function bkBoardFace(it, f) {
     return [tr('照片', 'Photo'), btn('bd-photo', `aria-label="${label}" onclick="bkBoardPhoto('${pj(it.id)}')"`,
       `${it.img ? `<img alt="" draggable="false" data-bd-img="${esc(it.img)}"/>` : ''}${bkBdIc('photo')}<span>${tr('选一张图片', 'Choose an image')}</span>`)];
   }
+  if (it.type === 'mood') return [tr('心情', 'Mood'), `<div class="bd-fc bd-mood"><time translate="no">${esc(bkMoodDate(it.date))}</time>${bkMoodFace(it.mood)}<p translate="no">${esc(it.text)}</p></div>`];
   if (it.type === 'text') {
     return [tr('文字', 'Text'), `<div class="bd-fc bd-text"><p translate="no">${esc(it.text)}</p><small>${tr('还没写字', 'Nothing written yet')}</small></div>`];
   }
@@ -164,6 +165,20 @@ function bkBoardFace(it, f) {
   if (it.type === 'clock') return [tr('时钟', 'Clock'), '<div class="bd-fc bd-clock" translate="no"><strong></strong><span></span></div>'];
   if (it.type === 'lyric') return [tr('当前歌词', 'Current lyric'), '<div class="bd-fc bd-lyric" translate="no"><strong></strong><span></span></div>'];
   return ['', ''];
+}
+
+const BD_MOOD_FACE = {
+  joy: 'M7.5 10q1.5-2 3 0M13.5 10q1.5-2 3 0M7 14q5 6 10 0z',
+  good: 'M9 10.5h.01M15 10.5h.01M8 14.5q4 3.5 8 0',
+  calm: 'M9 10.5h.01M15 10.5h.01M8.5 15h7',
+  low: 'M9 10.5h.01M15 10.5h.01M8 16.5q4-3 8 0',
+  upset: 'M7 8.5l3.5 1.5M17 8.5l-3.5 1.5M8 16.5q4-4 8 0',
+};
+function bkMoodFace(m) { return BD_MOOD_FACE[m] ? `<svg class="bd-ic bd-mood-face" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19z${BD_MOOD_FACE[m]}"/></svg>` : ''; }
+function bkMoodDate(v) {
+  const d = v ? new Date(v + 'T00:00') : null;
+  if (!d || isNaN(d)) return '';
+  return d.toLocaleDateString(S.settings.lang === 'en' ? 'en-US' : 'zh-CN', { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 }
 
 const _bdPics = {};
@@ -235,7 +250,6 @@ function bkBoardLive() {
 }
 Bus.on('lyrics-line', bkBoardLyric);
 async function bkBoardPhoto(id) {
-  if (S.side.on) return;
   const path = await TAURI.dialog.open({ directory: false, multiple: false, title: tr('选择图片', 'Choose image'), filters: [{ name: tr('图片', 'Images'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
   if (!path) return;
   const key = boardId();
@@ -253,6 +267,7 @@ function bkDeco(d) {
   return `<i class="bd-deco bd-deco-${d}" aria-hidden="true">${s ? `<svg viewBox="0 0 24 24"><path d="${s[1]}" fill="${s[0]}"/></svg>` : ''}</i>`;
 }
 function bkBoardItem(it, f) {
+  it = boardSeen(it);
   const edit = S.boardEdit, [label, face] = bkBoardFace(it, f);
   const raw = it.type === 'playlist' && S.playlists.some(p => p.id === it.ref);
   const { bw, bh } = boardSpan(it, { z: 1 });
@@ -270,7 +285,7 @@ function bkCanvasMark() {
   cv._bkKey = S.boardEdit ? null : bkCanvasKey();
 }
 function bkBoardView() {
-  const page = activeBoard(), list = S.boards.list, edit = S.boardEdit, f = bkBoardFields();
+  const page = activeBoard(), list = boardDoc().list, edit = S.boardEdit, f = bkBoardFields();
   const i = list.findIndex(p => p.id === page.id), next = list[(i + 1) % list.length], many = list.length > 1;
   const nextLabel = tr(`翻到下一张便签：${next.name}`, `Next note: ${boardPageTitle(next.name)}`);
   return `<main class="bd-stage${edit ? ' bd-editing' : ''}${S.playing ? ' bd-on' : ''}" data-len="${bkBoardLen(f.title)}"${S.boardConfirm || S.boardLayouts ? ' inert' : ''}>
@@ -316,15 +331,20 @@ function bkSampleOpen() {
 }
 function bkBoardAskHtml() {
   const drop = S.boardConfirm === 'drop', set = S.boardConfirm === 'set';
+  if (S.boardConfirm === 'side') return bkBoardAsk(tr('恢复跟随主版面？', 'Follow the main board again?'),
+    tr('副屏里单独贴的按键和写的心情会一起删掉，无法恢复。', "The side screen's own notes and moods will be deleted. This cannot be undone."), 'A.boardSideDrop()', tr('恢复跟随', 'Follow main'));
   const t = drop ? '删除这张便签？' : set ? tr('删除这套布局？', 'Delete this layout?') : '恢复默认唱台？';
   const name = v => `<br/><b>「<span translate="no">${esc(v)}</span>」</b>`;
   const body = drop ? '贴在上面的按键会一起删除，无法恢复。' + name(boardPageTitle(activeBoard().name))
     : set ? tr('里面的便签页会一起删除，无法恢复。', 'Its note pages will be deleted too. This cannot be undone.') + name(boardSets().list.find(s => s.id === boardSets().active)?.name || '')
       : '当前布局将被清除。';
+  return bkBoardAsk(t, body, drop ? 'A.boardPageDelete()' : set ? 'A.boardSetDelete()' : 'A.boardReset()', drop || set ? '删除' : '恢复');
+}
+function bkBoardAsk(t, body, yes, label) {
   return `<div class="bk-modal-mask" onclick="A.boardAskCancel()"><div class="bk-modal" role="alertdialog" aria-modal="true" aria-label="${t}" onclick="event.stopPropagation()">
     <div class="bk-modal-title">${t}</div>
     <div class="bk-modal-body">${body}</div>
-    <div class="bk-modal-actions"><button type="button" class="btn" data-fk="ask:no" onclick="A.boardAskCancel()">取消</button><button type="button" class="btn" data-fk="ask:yes" style="background:var(--danger);border-color:var(--danger);color:var(--danger-ink)" onclick="${drop ? 'A.boardPageDelete()' : set ? 'A.boardSetDelete()' : 'A.boardReset()'}">${drop || set ? '删除' : '恢复'}</button></div>
+    <div class="bk-modal-actions"><button type="button" class="btn" data-fk="ask:no" onclick="A.boardAskCancel()">取消</button><button type="button" class="btn" data-fk="ask:yes" style="background:var(--danger);border-color:var(--danger);color:var(--danger-ink)" onclick="${yes}">${label}</button></div>
   </div></div>`;
 }
 
@@ -382,8 +402,8 @@ function bkPeek() {
 function bkBoardTurn() {
   bkPeek();
   activeBoard();
-  const list = S.boards.list;
-  const next = list[(list.findIndex(p => p.id === S.boards.active) + 1) % list.length];
+  const list = boardDoc().list;
+  const next = list[(list.findIndex(p => p.id === boardDoc().active) + 1) % list.length];
   app.querySelectorAll('.bd-turn-old').forEach(e => e.remove());
   const old = app.querySelector('.bd-canvas');
   const clone = old && !npReduced() ? old.cloneNode(true) : null;

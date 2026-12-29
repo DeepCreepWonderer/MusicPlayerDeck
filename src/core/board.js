@@ -15,10 +15,11 @@ const BOARD_TONES = ['paper', 'acc', 'ink', 'soft'];
 const BOARD_DECOS = ['tape-kraft', 'tape-rose', 'tape-sage', 'pin', 'star', 'heart', 'cup'];
 const BOARD_CHEER = ['#ff5fa8', '#7b4fd0', '#39b6e8', '#ffd23f', '#2fbf8f'];
 const BOARD_LIMIT = { minW: 52, maxW: 1000, minH: 52, maxH: 860, pages: 12, items: 60, name: 24, sets: 8, text: 500 };
-const BOARD_SIZE = { key: [158, 158], playlist: [204, 214], now: [500, 236], progress: [420, 76], fav: [104, 104], quality: [158, 196], photo: [200, 200], text: [220, 180], clock: [220, 120], lyric: [420, 110], count: [220, 140] };
+const BOARD_SIZE = { key: [158, 158], playlist: [204, 214], now: [500, 236], progress: [420, 76], fav: [104, 104], quality: [158, 196], photo: [200, 200], text: [220, 180], clock: [220, 120], lyric: [420, 110], count: [220, 140], mood: [220, 220] };
+const BOARD_MOODS = ['joy', 'good', 'calm', 'low', 'upset'];
 function boardNewSize(type, shape) {
-  const big = ['now', 'progress', 'lyric'].includes(type), mid = ['playlist', 'quality', 'photo', 'text', 'count'].includes(type);
-  if (shape === 'square' && ['photo', 'text', 'clock', 'lyric', 'count'].includes(type)) return BOARD_SIZE[type];
+  const big = ['now', 'progress', 'lyric'].includes(type), mid = ['playlist', 'quality', 'photo', 'text', 'count', 'mood'].includes(type);
+  if (shape === 'square' && ['photo', 'text', 'clock', 'lyric', 'count', 'mood'].includes(type)) return BOARD_SIZE[type];
   if (shape === 'circle') return big ? [220, 220] : mid ? [160, 160] : [120, 120];
   if (shape === 'arch') return big ? [240, 290] : [150, 184];
   if (shape === 'capsule' || shape === 'bookmark') return big ? [430, 76] : [230, 70];
@@ -30,6 +31,7 @@ function boardDaysLeft(date, now = new Date()) {
   const [y, m, d] = date.split('-').map(Number);
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
 }
+const boardToday = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
 const boardPageTitle = n => (['日常', '旧白板', '便签'].includes(n) ? tr(n, I18N[n]) : n);
 const BOARD_INSET = 12;
 
@@ -40,6 +42,12 @@ const boardNum = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v
 const boardName = (v, d = '便签') => [...(typeof v === 'string' ? v : '').trim()].slice(0, BOARD_LIMIT.name).join('') || d;
 const boardClip = v => [...(typeof v === 'string' ? v : '')].slice(0, BOARD_LIMIT.text).join('');
 
+function boardPos(g, dw, dh, shape, minW = BOARD_LIMIT.minW, minH = BOARD_LIMIT.minH) {
+  const L = BOARD_LIMIT;
+  let w = boardNum(g.w, minW, L.maxW, dw), h = boardNum(g.h, minH, L.maxH, dh);
+  if (shape === 'circle') w = h = Math.min(w, L.maxH);
+  return { x: boardNum(g.x, 0, 1, 0), y: boardNum(g.y, 0, 1, 0), w, h, r: boardNum(g.r, -180, 180, 0) };
+}
 function boardItem(it) {
   if (!it || typeof it !== 'object' || !boardHas(BOARD_SIZE, it.type)) return null;
   const L = BOARD_LIMIT, link = {};
@@ -47,16 +55,17 @@ function boardItem(it) {
   if (it.type === 'playlist') { if (typeof it.ref !== 'string') return null; link.ref = it.ref; }
   if (it.type === 'text' || it.type === 'count') link.text = boardClip(it.text);
   if (it.type === 'count') link.date = boardDate(it.date);
+  if (it.type === 'mood') Object.assign(link, { text: boardClip(it.text), date: boardDate(it.date), mood: BOARD_MOODS.includes(it.mood) ? it.mood : '' });
   if (it.type === 'photo' && boardIsId(it.img)) link.img = it.img;
   const shape = BOARD_SHAPES.includes(it.shape) ? it.shape : 'square';
   const [dw, dh] = BOARD_SIZE[it.type];
-  let w = boardNum(it.w, L.minW, L.maxW, dw), h = boardNum(it.h, L.minH, L.maxH, dh);
-  if (shape === 'circle') w = h = Math.min(w, L.maxH);
+  const at = {};
+  if (it.at) for (const k in BOARD_SHARE) if (it.at[k]) at[k] = boardPos(it.at[k], dw, dh, shape, 10, 10);
   return {
     id: boardIsId(it.id) ? it.id : boardId(), type: it.type, ...link, shape,
     tone: BOARD_TONES.includes(it.tone) ? it.tone : 'paper',
     ...(BOARD_DECOS.includes(it.deco) && { deco: it.deco }),
-    x: boardNum(it.x, 0, 1, 0), y: boardNum(it.y, 0, 1, 0), w, h, r: boardNum(it.r, -180, 180, 0),
+    ...boardPos(it, dw, dh, shape), ...(Object.keys(at).length && { at }),
   };
 }
 function boardPage(b) {
@@ -72,7 +81,10 @@ function boardState(pages, active, legacy, rot) {
 function parseBoards(d) {
   if (!d || !Array.isArray(d.list)) return null;
   if (d.v === 1) return boardFromV1(d);
-  return d.v === 2 ? boardState(d.list.map(boardPage).filter(Boolean), d.active, d.legacy === true, d.rot === 1) : null;
+  const b = d.v === 2 ? boardState(d.list.map(boardPage).filter(Boolean), d.active, d.legacy === true, d.rot === 1) : null;
+  const side = b && Array.isArray(d.side?.list) && boardState(d.side.list.map(boardPage).filter(Boolean), d.side.active);
+  if (side) b.side = { active: side.active, list: side.list };
+  return b;
 }
 
 function boardV1Item(it) {
@@ -139,7 +151,68 @@ function activeBoard() {
     old.forEach(p => { p.name = '旧白板'; });
     S.boards = { v: 2, active: fresh[0].id, list: [...fresh.slice(0, Math.max(1, BOARD_LIMIT.pages - old.length)), ...old], rot: 1 };
   }
-  return S.boards.list.find(b => b.id === S.boards.active) || S.boards.list[0];
+  const d = boardDoc();
+  return d.list.find(b => b.id === d.active) || d.list[0];
+}
+const boardDoc = () => (S.side.on && S.boards.side) || S.boards;
+const boardGeo = it => (S.side.on && it.at?.[S.side.ratio]) || it;
+const boardSeen = it => ({ ...it, ...boardGeo(it) });
+const boardGeoOf = ({ x, y, w, h, r }) => ({ x, y, w, h, r });
+function boardCopy(b, make = boardId) {
+  const i = b.list.findIndex(p => p.id === b.active), list = JSON.parse(JSON.stringify(b.list));
+  for (const o of list.flatMap(p => [p, ...p.items])) o.id = make(o.id);
+  return { active: list[Math.max(0, i)].id, list };
+}
+const boardSideId = id => ('s' + id).slice(0, 32);
+function boardFreeze(items, ratio, cv) {
+  const miss = items.filter(it => !it.at?.[ratio]);
+  if (!miss.length) return false;
+  const set = (it, g) => { (it.at ??= {})[ratio] = boardGeoOf(g); };
+  if (miss.length < items.length) {
+    const placed = items.filter(it => it.at?.[ratio]).map(it => ({ ...it, ...it.at[ratio] }));
+    for (const it of miss) { const g = boardPlaceFree({ ...it }, placed, cv); set(it, g); placed.push(g); }
+  } else if (ratio === '9:16' && typeof bkPackTall === 'function') {
+    const { s, notes } = bkPackTall(cv, innerWidth, innerHeight, cv.z * 900);
+    for (const { it, cx, cy } of notes) set(it, boardPut({ ...it, w: it.w * s, h: it.h * s }, cx, cy, cv));
+  } else for (const it of items) set(it, it);
+  return true;
+}
+let _bdSnap = null, _bdMoodNew = null;
+function boardSideFit(cv = boardCanvas()) {
+  const R = S.side.ratio;
+  if (!S.side.on || !S.boards?.side || S.view !== 'board') return false;
+  const [a, b] = R.split(':');
+  if (typeof innerWidth === 'number' && Math.abs(innerWidth * b - innerHeight * a) > .02 * innerHeight * a) return false;
+  const p = activeBoard();
+  if (!S.boardEdit && !p.items.some(it => it.at?.[R])) return false;
+  const clean = _bdSnap?.pages.get(p.id) === JSON.stringify(p);
+  if (!boardFreeze(p.items, R, cv)) return false;
+  if (clean) _bdSnap.pages.set(p.id, JSON.stringify(p));
+  savePersist();
+  return true;
+}
+function boardSideBegin() {
+  if (!S.side.on) return;
+  activeBoard();
+  if (S.boards.side) { boardSideFit(); return; }
+  S.boards.side = boardCopy(S.boards, boardSideId);
+  _bdSnap = { doc: S.boards, pages: new Map(S.boards.side.list.map(p => [p.id, JSON.stringify(p)])) };
+  boardSideFit();
+  savePersist();
+}
+function boardSideEnd() {
+  const mood = _bdMoodNew, snap = _bdSnap;
+  _bdMoodNew = _bdSnap = null;
+  if (mood) for (const b of [S.boards, S.boards?.side]) for (const p of b?.list || []) {
+    const i = p.items.findIndex(it => it.id === mood && !it.mood && !it.text.trim());
+    if (i >= 0) { p.items.splice(i, 1); savePersist(); }
+  }
+  const side = S.boards?.side;
+  if (!side || snap?.doc !== S.boards) return;
+  if (side.list.length !== snap.pages.size || side.list.some(p => snap.pages.get(p.id) !== JSON.stringify(p))) return;
+  S.boards.active = S.boards.list[side.list.findIndex(p => p.id === side.active)]?.id || S.boards.active;
+  delete S.boards.side;
+  savePersist();
 }
 
 const BOARD_SHARE = { '9:16': [9, 16], '1:1': [1, 1], '16:10': [8, 5] };
@@ -267,15 +340,13 @@ const boardBlank = () => {
   return { v: 2, active: id, list: [{ id, name: tr('便签', 'Note'), items: [] }], rot: 1 };
 };
 function boardClone(b) {
-  const c = JSON.parse(JSON.stringify(b)), at = b.list.findIndex(p => p.id === b.active);
-  for (const o of c.list.flatMap(p => [p, ...p.items])) o.id = boardId();
-  c.active = c.list[Math.max(0, at)].id;
-  return c;
+  return { ...JSON.parse(JSON.stringify(b)), ...boardCopy(b), ...(b.side && { side: boardCopy(b.side) }) };
 }
 function boardLoad(id) {
   activeBoard();
   const sets = boardSets(), to = sets.list.find(s => s.id === id);
   if (!to || id === sets.active) return false;
+  if (S.side.on && S.boardEdit) BoardActions.boardEdit(false);
   Object.assign(sets.list.find(s => s.id === sets.active), { data: S.boards, look: boardLook() });
   if (to.look) Object.assign(S.settings, to.look);
   S.boards = parseBoards(to.data) || boardBlank();
@@ -286,7 +357,7 @@ function boardLoad(id) {
   return true;
 }
 const boardEveryItem = () => [S.boards, ...(S.boardSets?.list || []).map(s => s.data)]
-  .flatMap(b => (Array.isArray(b?.list) ? b.list : [])).flatMap(p => p?.items || []);
+  .flatMap(b => [b, b?.side]).flatMap(b => (Array.isArray(b?.list) ? b.list : [])).flatMap(p => p?.items || []);
 const boardImgs = d => new Set(Array.from((JSON.stringify(d) || '').matchAll(/"img":"([a-z0-9]{1,32})"/g), m => m[1]));
 function boardDropImages(gone, goneDeck) {
   if (!S.boardLoaded) return;
@@ -320,16 +391,44 @@ const BoardActions = {
     else if (action === 'next') A.next();
     else A.go(action);
   },
-  boardEdit(on) { if (on && S.side.on) return; if (on && S.view !== 'board') { S.view = 'board'; clearSel(); } S.boardEdit = !!on; S.boardAdd = null; if (!on) S.boardSel = null; render(); },
+  boardEdit(on) {
+    if (on && S.view !== 'board') { S.view = 'board'; clearSel(); }
+    const was = S.boardEdit;
+    S.boardEdit = !!on; S.boardAdd = null;
+    S.bgAdjust = null;
+    if (!on) { S.boardSel = S.boardConfirm = null; boardSideEnd(); } else if (!was) boardSideBegin();
+    render();
+  },
+  boardMoodToday(cv = boardCanvas()) {
+    BoardActions.boardEdit(true);
+    const doc = boardDoc(), today = boardToday(), mine = it => it.type === 'mood' && it.date === today;
+    const page = activeBoard().items.some(mine) ? activeBoard() : doc.list.find(p => p.items.some(mine));
+    let it = page?.items.find(mine);
+    if (page) { BoardActions.boardPageTurn(page.id); boardSideFit(cv); }
+    else {
+      S.boardSel = null;
+      BoardActions.boardAdd('mood', undefined, 'square', cv);
+      it = activeBoard().items.find(x => x.id === S.boardSel);
+      if (!it) { flashNote(tr('这一页便签满了，翻到别的页再写', 'This page is full. Write on another page.')); return; }
+      _bdMoodNew = it.id;
+    }
+    S.boardSel = it.id; render();
+  },
+  boardSideDrop() {
+    const old = S.boards.side;
+    delete S.boards.side; _bdSnap = _bdMoodNew = null;
+    BoardActions.boardEdit(false); savePersist(); boardDropImages(old);
+  },
   boardSelect(id) { S.boardSel = id || null; S.boardAdd = null; render(); },
   boardAddMenu(at) { S.boardAdd = at ? { x: at.x, y: at.y } : null; if (at) S.boardSel = null; render(); },
   boardAdd(type, arg, shape, cv = boardCanvas()) {
     const b = activeBoard(), at = S.boardAdd;
     S.boardAdd = null;
     const [w, h] = boardNewSize(type, shape);
-    const it = b.items.length < BOARD_LIMIT.items && boardItem({ type, action: arg, ref: arg, shape, w, h, r: Math.round(Math.random() * 8 - 4) });
+    const it = b.items.length < BOARD_LIMIT.items && boardItem({ type, action: arg, ref: arg, shape, w, h, r: Math.round(Math.random() * 8 - 4), date: type === 'mood' ? boardToday() : undefined });
     if (!it) { render(); return; }
-    if (at) boardPut(it, at.x, at.y, cv); else boardPlaceFree(it, b.items, cv);
+    if (at) boardPut(it, at.x, at.y, cv); else boardPlaceFree(it, b.items.map(boardSeen), cv);
+    if (S.side.on && S.boards.side) it.at = { [S.side.ratio]: boardGeoOf(it) };
     b.items.push(it);
     if (S.boardEdit) S.boardSel = it.id;
     savePersist(); render();
@@ -343,8 +442,11 @@ const BoardActions = {
   boardShape(id, shape, cv = boardCanvas()) {
     const it = boardFind(id);
     if (!it || !BOARD_SHAPES.includes(shape)) return;
-    const b = boardBox(it, cv);
-    boardPut(boardFit(it, shape), b.l + b.w / 2, b.t + b.h / 2, cv);
+    const b = boardBox(boardSeen(it), cv);
+    for (const g of [it, ...Object.values(it.at || {})]) { const { w, h } = boardFit({ w: g.w, h: g.h }, shape); g.w = w; g.h = h; }
+    it.shape = shape;
+    const { x, y } = boardPut(boardSeen(it), b.l + b.w / 2, b.t + b.h / 2, cv);
+    Object.assign(boardGeo(it), { x, y });
     savePersist(); render();
   },
   boardTone(id, tone) {
@@ -360,14 +462,14 @@ const BoardActions = {
   },
   boardPageAdd() {
     activeBoard();
-    const list = S.boards.list;
+    const list = boardDoc().list;
     if (list.length >= BOARD_LIMIT.pages) return;
     const p = { id: boardId(), name: tr('便签', 'Note') + ' ' + (list.length + 1), items: [] };
     list.push(p);
     BoardActions.boardPageTurn(p.id); render();
   },
   boardPageDelete() {
-    const cur = activeBoard(), list = S.boards.list;
+    const cur = activeBoard(), list = boardDoc().list;
     if (list.length < 2) return;
     const i = list.indexOf(cur);
     S.boardConfirm = null;
@@ -381,19 +483,33 @@ const BoardActions = {
   },
   boardPageTurn(id) {
     activeBoard();
-    if (!S.boards.list.some(p => p.id === id)) return;
-    S.boards.active = id; S.boardSel = null; S.boardAdd = null; savePersist();
+    const d = boardDoc();
+    if (!d.list.some(p => p.id === id)) return;
+    d.active = id; S.boardSel = null; S.boardAdd = null; savePersist();
+  },
+  boardItemNext(id) {
+    const p = activeBoard(), list = boardDoc().list, it = boardFind(id), to = list[(list.indexOf(p) + 1) % list.length];
+    if (!it || to === p) return;
+    if (to.items.length >= BOARD_LIMIT.items) { flashNote(tr('下一页便签满了，挪不过去', 'The next page is full.')); return; }
+    p.items = p.items.filter(x => x !== it);
+    delete it.at;
+    to.items.push(it);
+    BoardActions.boardPageTurn(to.id); boardSideFit(); S.boardSel = id; render();
   },
   boardAsk(kind) { S.boardConfirm = kind; S.boardAdd = null; render(); },
   boardAskCancel() { S.boardConfirm = null; render(); },
-  boardReset() { const old = S.boards; S.boards = defaultBoards(); S.boardConfirm = null; S.boardSel = null; S.boardAdd = null; savePersist(); render(); boardDropImages(old); },
+  boardReset() { const old = S.boards; S.boards = { ...defaultBoards(), ...(old?.side && { side: old.side }) }; S.boardConfirm = null; S.boardSel = null; S.boardAdd = null; savePersist(); render(); boardDropImages(old); },
   boardText(id, v) {
-    const it = boardEveryItem().find(x => x?.id === id && (x.type === 'text' || x.type === 'count'));
+    const it = boardEveryItem().find(x => x?.id === id && ['text', 'count', 'mood'].includes(x.type));
     if (it) { it.text = boardClip(v); savePersist(); }
   },
   boardDay(id, v) {
-    const it = boardEveryItem().find(x => x?.id === id && x.type === 'count');
+    const it = boardEveryItem().find(x => x?.id === id && ['count', 'mood'].includes(x.type));
     if (it) { it.date = boardDate(v); savePersist(); }
+  },
+  boardMood(id, v) {
+    const it = boardEveryItem().find(x => x?.id === id && x.type === 'mood');
+    if (it && BOARD_MOODS.includes(v)) { it.mood = it.mood === v ? '' : v; savePersist(); render(); }
   },
   boardCheer() {
     const i = BOARD_CHEER.indexOf(String(S.settings.bkAccentHex).toLowerCase());

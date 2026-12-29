@@ -26,7 +26,7 @@ Start with an empty deck and add what you want on it: a playlist, a photo, a lin
 
 These three were made in MPDeck and do not come with it. For a head start, pick one of the 6 built-in samples: Journal, Cheer colour, CD player, Cassette, Coffee shop or Night desk. A sample opens as a new layout, so the one you have stays as it is. You can keep up to 8 layouts, and each one remembers its own notes, turntable style, background and accent color. Dark mode and fonts are shared by all of them. To back up a deck or give it to someone, export it as an `.mpdeck` file and import it later.
 
-Or keep it simple: one background, a favorites button and a search button. The background can be the current album cover, your own picture, a plain color, ruled paper or a desk lamp glow.
+Or keep it simple: one background, a favorites button and a search button. The background can be the current album cover, your own picture, a plain color, ruled paper or a desk lamp glow. Drag and zoom your own picture until it sits right.
 
 | Album cover as background | Your own picture as background |
 |---|---|
@@ -49,7 +49,8 @@ Short silent videos: [build a deck](Showcase/video/1-build-a-deck.mp4) · [three
 - **Turntable stage**: up to 8 layouts of notes, playlists, shortcut keys, photos, text, clocks, countdowns, lyrics, stickers and tape, plus 6 samples to start from. The record can also be a CD or a cassette. Accent color, tonearm style, platter material, and fonts can be changed.
 - **Library**: playlists, favorites, albums, a playlist crate and a record shelf. Drag files or folders into the window to play them.
 - **Mini player**: a small window with the cover, progress and playback buttons.
-- **Side screen**: keep your deck open in its own 9:16, 1:1 or 16:10 window, on a second monitor or a corner of your main one. Pick a size, and pin it on top if you like. Notes are edited in the normal window.
+- **Side screen**: keep your deck open in its own 9:16, 1:1 or 16:10 window, on a second monitor or a corner of your main one. Pick a size, and pin it on top if you like. You can edit it right there: it gets its own copy of your notes, so your main deck stays as it is. Background and turntable style are shared by both.
+- **Mood notes**: pick a face and write a line about your day. Moods are left out when you export a deck.
 - **Share image**: copy your deck as a 9:16, 1:1 or 16:10 picture, then paste it wherever you want to post it.
 - **Lyrics**: embedded lyrics or an `.lrc` file with the same name as the song, plus a desktop lyrics window. Online lookup through [LRCLIB](https://lrclib.net) is off until you turn it on.
 - **Sound**: gapless playback, crossfade, 10-band equalizer, loudness leveling, headphone crossfeed, and shared or exclusive WASAPI output.

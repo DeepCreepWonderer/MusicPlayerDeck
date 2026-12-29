@@ -163,6 +163,7 @@ async function sideSet(patch) {
   miniBusy = true;
   try {
     await win.outerPosition().then(p => Object.assign(S.side, { x: p.x, y: p.y }));
+    if (patch.ratio && S.boardEdit) BoardActions.boardEdit(false);
     Object.assign(S.side, patch); renderNow();
     if (patch.ratio || patch.size) await sideFit();
     await win.setAlwaysOnTop(S.side.top);
@@ -177,6 +178,7 @@ async function exitSide() {
   try {
     try { if (!await win.isMinimized()) { const { x, y } = await win.outerPosition(); Object.assign(S.side, { x, y }); } } catch (e) { console.error(e); }
     if (S._miniTimer) { clearInterval(S._miniTimer); S._miniTimer = null; }
+    if (S.boardEdit) BoardActions.boardEdit(false);
     await miniSwitch(async () => {
       S.side.on = false;
       document.documentElement.classList.remove('bd-sidewin');

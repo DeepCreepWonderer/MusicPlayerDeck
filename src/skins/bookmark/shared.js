@@ -43,6 +43,9 @@ function bkTitlebar() {
       ${btn("A.sideNext('ratio')", tr('换比例，现在 ', 'Change ratio, now ') + S.side.ratio, S.side.ratio, ' bd-tb-txt')}
       ${btn("A.sideNext('size')", tr('换大小，现在 ', 'Change size, now ') + size, size, ' bd-tb-txt')}
       ${btn("A.sideNext('top')", top ? tr('置顶：开', 'Always on top: on') : tr('置顶：关', 'Always on top: off'), '<svg width="13" height="13" viewBox="0 0 24 24" fill="' + (top ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/></svg>', top ? ' active' : '')}
+      ${btn('bkMoodToday()', tr('写今天的心情', "Write today's mood"), tr('写心情', 'Mood'), ' bd-tb-txt')}
+      ${btn('A.boardEdit(!S.boardEdit)', S.boardEdit ? tr('完成编辑', 'Finish editing') : tr('编辑副屏', 'Edit side screen'), S.boardEdit ? tr('完成', 'Done') : tr('编辑', 'Edit'), ' bd-tb-txt' + (S.boardEdit ? ' active' : ''))}
+      <button type="button" class="tb-btn" data-fk="bd:more" onclick="bkFootPop('more', this)" onmousedown="event.stopPropagation()" aria-haspopup="menu" aria-expanded="${bkFootOpen('more')}" aria-label="${tr('更多', 'More')}" title="${tr('更多', 'More')}">${bkBdIc('more')}</button>
       ${btn('A.exitSide()', tr('退出副屏模式', 'Leave side screen'), '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v16h5M16 8l4 4-4 4M20 12H9"/></svg>')}
       ${close()}
     </div>

@@ -86,7 +86,8 @@ function bkFootPop(kind, btn) {
   const r = btn.getBoundingClientRect(), w = 220;
   const x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
   btn.focus({ preventScroll: true });
-  S.addMenu = { open: true, kind: 'bd-' + kind, x, y: window.innerHeight - r.top + 8 };
+  const down = r.top < window.innerHeight / 2;
+  S.addMenu = { open: true, kind: 'bd-' + kind, x, y: down ? r.bottom + 4 : window.innerHeight - r.top + 8, down };
   Overlay.sync();
   btn.setAttribute('aria-expanded', 'true');
   document.querySelector('.bk-footpop [role^="menuitem"], .bk-footpop [data-hdrag]')?.focus({ preventScroll: true });
@@ -105,8 +106,9 @@ function bkFootKey(e) {
   items[(to + n) % n].focus();
 }
 function bkFootPopHtml() {
-  const { kind, x, y } = S.addMenu;
-  const box = (cls, role, label, inner) => `<div class="bk-ctxmenu c-pop bk-footpop ${cls}" role="${role}" aria-label="${label}" style="left:${x}px;bottom:${y}px" onkeydown="bkFootKey(event)">${inner}</div>`;
+  const { kind, x, y, down } = S.addMenu;
+  const at = down ? `top:${y}px;max-height:calc(100vh - ${y + 8}px);overflow-y:auto` : `bottom:${y}px`;
+  const box = (cls, role, label, inner) => `<div class="bk-ctxmenu c-pop bk-footpop ${cls}" role="${role}" aria-label="${label}" style="left:${x}px;${at}" onkeydown="bkFootKey(event)">${inner}</div>`;
   if (kind === 'bd-vol') {
     queueMicrotask(() => { const p = document.querySelector('.bk-volpop'); if (p) { attachDrags(p.parentNode); bkUpdateVolume(); } });
     return box('bk-volpop', 'dialog', '音量', `<button type="button" class="u-btn bk-vol-mute" data-fk="menu:mute" data-vbtn aria-pressed="false" aria-label="静音" title="静音" onclick="setVol(S.volume > 0 ? 0 : (S.lastVol || 70), true)"></button>
@@ -114,8 +116,14 @@ function bkFootPopHtml() {
   }
   const item = (fk, act, label, attrs = 'role="menuitem"', tail = '') => `<button type="button" ${attrs} data-fk="menu:${fk}" class="u-btn bk-menu-item" onclick="A.closeAddMenu();${act}"><span>${label}</span>${tail}</button>`;
   const desk = !!S.settings.deskLyric;
+  const side = !S.side.on ? '' : item('lib', 'if(S.boardEdit)A.boardEdit(false);bkShelfOpen()', tr('乐库', 'Library'))
+    + item('queue', 'A.openQueue()', tr('队列', 'Queue'))
+    + item('lyric', 'A.openNow()', tr('歌词', 'Lyrics'))
+    + item('vol', "bkFootPop('vol', document.querySelector('.titlebar [data-fk=&quot;bd:more&quot;]'))", tr('音量', 'Volume'))
+    + item('mini', 'A.exitSide().then(A.openMini)', tr('迷你模式', 'Mini mode'))
+    + item('min', 'A.winMin()', tr('最小化', 'Minimize'));
   return box('bk-morepop', 'menu', tr('更多', 'More'),
-    item('look', "A.go('look')", tr('装扮唱台', 'Deck style'))
+    side + item('look', "A.go('look')", tr('装扮唱台', 'Deck style'))
     + item('settings', "A.go('settings')", tr('设置', 'Settings'))
     + item('eq', 'A.openEq()', tr('均衡器', 'Equalizer'))
     + item('desk', 'A.toggleDeskLyric()', tr('桌面歌词', 'Desktop lyrics'), `role="menuitemcheckbox" aria-checked="${desk}"`, `<small>${desk ? tr('开', 'On') : tr('关', 'Off')}</small>`)

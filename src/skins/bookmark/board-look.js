@@ -50,7 +50,7 @@ async function bkDeckPick(slot) {
   const was = { ...d };
   d[key] = v;
   Object.assign(bkDeckImgs[slot], { v, url, done: true });
-  if (slot === 'bg') { d.bg = 'img'; d.fit = 'full'; } else d.label = 'img';
+  if (slot === 'bg') Object.assign(d, { bg: 'img', fit: 'full', bgX: 50, bgY: 50, bgZ: 100 }); else d.label = 'img';
   savePersist(); render(); boardDropImages(null, was);
 }
 
@@ -63,16 +63,20 @@ function bkPackTall(cv, w, h, u) {
 }
 const _bkSideStyle = typeof document !== 'undefined' && document.createElement('style');
 function bkSidePack() {
-  if (!S.side.on || S.side.ratio !== '9:16' || !app.querySelector('.bd-canvas')) return _bkSideStyle.remove();
+  if (!S.side.on || S.side.ratio !== '9:16' || !app.querySelector('.bd-canvas') || activeBoard().items.some(it => it.at?.['9:16'])) return _bkSideStyle.remove();
   const cv = boardCanvas(), { s, notes } = bkPackTall(cv, innerWidth, innerHeight, cv.z * 900);
   _bkSideStyle.textContent = notes.map(({ it, sel, cx, cy }) =>
     `.c-board.bd-side ${sel}{left:${cx - it.w * cv.z * s / 2}px!important;top:${cy - it.h * cv.z * s / 2}px!important;--z:${cv.z * s}px}`).join('\n');
   if (!_bkSideStyle.isConnected) document.head.append(_bkSideStyle);
 }
-if (typeof addEventListener === 'function') addEventListener('resize', () => bkSidePack());
+if (typeof addEventListener === 'function') addEventListener('resize', () => {
+  if (app.querySelector('.bd-canvas')?.clientWidth && boardSideFit()) render();
+  bkSidePack();
+});
 function bkShareLayout(ratio) {
   const cv = boardCanvas(), u = cv.z * 900, [rw, rh] = BOARD_SHARE[ratio], f = boardFrame(ratio, u);
   const n = Math.floor(Math.min(innerWidth / rw, innerHeight / rh));
+  if (S.side.on && S.side.ratio === ratio) return { width: rw * n, height: rh * n, css: '' };
   let css = `.c-shell.c-shell.c-board{width:${f.w}px!important;height:${f.h}px!important;max-width:none!important;transform-origin:0 0!important;transform:scale(${(rw * n + 1) / f.w})!important}
 .c-board .bd-stage{--u:${u}px!important}`;
   if (ratio === '9:16') {
@@ -96,6 +100,7 @@ async function bkShotBlob(ratio) {
       await invoke('deck_cover', { on: true });
       let css;
       ({ width, height, css } = bkShareLayout(ratio));
+      if (css) _bkSideStyle.remove();
       style.textContent = css;
       document.head.append(style);
       await frames();
@@ -103,6 +108,7 @@ async function bkShotBlob(ratio) {
     return new Blob([await invoke('deck_shot', { width, height, page: innerWidth })], { type: 'image/png' });
   } finally {
     style.remove(); root.classList.remove('bd-shot');
+    bkSidePack();
     if (ratio) { await frames(); await invoke('deck_cover', { on: false }); }
   }
 }
@@ -155,7 +161,7 @@ async function bkLookApply() {
   Object.assign(S.settings, { deck: d }, m.theme);
   bkDarkSync(); bkThemePush();
   const old = S.boards;
-  S.boards = m.boards; S.boardSel = null; S.boardAdd = null; S.boardConfirm = null;
+  S.boards = S.side.on ? { ...old, side: boardCopy(m.boards, boardSideId) } : { ...m.boards, ...(old?.side && { side: old.side }) }; S.boardSel = null; S.boardAdd = null; S.boardConfirm = null;
   savePersist(); render(); boardDropImages(old, was);
   if (S.settings.deskLyric) pushDeskLyric(true);
   if (err) noteErr(err); else flashNote(tr('布局已导入', 'Layout imported'));
@@ -165,7 +171,9 @@ function bkLookConfirmHtml() {
   if (!m) return '';
   return bkConfirmModal({
     title: tr('导入布局', 'Import layout'),
-    body: tr('会替换当前这套布局的便签页，以及唱碟、背景、配色、深色模式和界面字体。想留着现在的，先导出一份。', 'This replaces the note pages of the current layout, plus disc, background, colors, dark mode and font. To keep the current ones, export them first.')
+    body: (S.side.on
+      ? tr('会替换副屏的便签页（主版面不动），以及唱碟、背景、配色、深色模式和界面字体（这些两边共用）。想留着现在的，先导出一份。', 'This replaces the side screen note pages (the main window keeps its own), plus disc, background, colors, dark mode and font (shared by both). To keep the current ones, export them first.')
+      : tr('会替换当前这套布局的便签页，以及唱碟、背景、配色、深色模式和界面字体。想留着现在的，先导出一份。', 'This replaces the note pages of the current layout, plus disc, background, colors, dark mode and font. To keep the current ones, export them first.'))
       + (m.lost ? '<br>' + tr(`有 ${m.lost} 张歌单便签在这里没有同名歌单，不会导入。`, `${m.lost} playlist notes have no playlist with the same name here and will be left out.`) : ''),
     confirmLabel: tr('导入', 'Import'),
     danger: true, oncancel: 'bkLookCancel()', onconfirm: 'bkLookApply()',
@@ -485,7 +493,7 @@ function bkLookView() {
       <h3>转盘</h3>${op('plat', '转盘', '', [['plain', '默认'], ['wood', '木纹'], ['marble', '大理石'], ['metal', '深色金属']].map(([v, name]) => [v, name, bkDm(k, '', 'bd-pt', ` data-plat="${v}"`)]))}`;
   } else {
     body = `${op('bg', '背景', 'bd-three', [['cover', '专辑封面', `<span class="bd-dm bd-th" style="--m:${tint}" data-img="cu"></span>`], ['img', '我的图片', `<span class="bd-dm bd-th" style="--m:#6b6155" data-img="img">${d.imgV ? '' : BD_LOOK_IMG}</span>`], ['solid', '纯色', bkDm(color(d.solid), '', 'bd-th')], ['ruled', tr('横格纸', 'Ruled paper'), bkDm(color(d.solid), '', 'bd-th bd-th-ruled')], ['lamp', tr('台灯', 'Lamp light'), bkDm(color(d.solid), '', 'bd-th bd-th-lamp')]])}
-      ${d.bg === 'img' ? `<button type="button" class="btn bd-wide" data-fk="lk:pick" onclick="bkLook('pick','bg')">${BD_LOOK_IMG}<span>换一张图片</span></button>` : ''}
+      ${d.bg === 'img' ? `<button type="button" class="btn bd-wide" data-fk="lk:pick" onclick="bkLook('pick','bg')">${BD_LOOK_IMG}<span>换一张图片</span></button><button type="button" class="btn bd-wide" data-fk="lk:adj" onclick="bkBgAdjust(true)">${tr('调整位置和缩放', 'Position and zoom')}</button>` : ''}
       ${DECK_PAINT.includes(d.bg) ? bkLookSwatches('solid', DECK_SOLID) : `<h3>摆法</h3>${bkLookGroup('fit', '摆法', 'bd-seg', [['side', '整张靠右'], ['full', '铺满窗口']])}${bkLookRange('blur', '虚化', 40, '')}`}
       ${bkLookRange('dim', '压暗', 70, '%')}`;
   }
@@ -510,8 +518,8 @@ function bkLook(k, v) {
   if (k === 'bg' && v === 'img' && (!d.imgV || (bkDeckImgs.bg.done && !bkDeckImgs.bg.url))) return bkDeckPick('bg');
   if (k === 'combo') Object.assign(d, DECK_COMBOS[v][1]);
   else if (k === 'reset') {
-    const { imgV, limgV } = d;
-    Object.assign(d, deckDefaults(), { imgV, limgV });
+    const { imgV, limgV, bgX, bgY, bgZ } = d;
+    Object.assign(d, deckDefaults(), { imgV, limgV, bgX, bgY, bgZ });
     flashNote(tr('已恢复默认', 'Defaults restored'));
   } else d[k] = v;
   savePersist(); render();

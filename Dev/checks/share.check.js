@@ -3,7 +3,7 @@ const log = { notes: [], play: [], add: [] };
 let reply = {}, picked = null;
 const lib = p => ({ path: p });
 const ctx = vm.createContext({
-  S: { playlists: [], boards: null, tracks: [], plSeq: 1, view: 'board', settings: { deck: null, bkAccent: 'clay', bkDark: false } },
+  S: { playlists: [], boards: null, side: { on: false }, tracks: [], plSeq: 1, view: 'board', settings: { deck: null, bkAccent: 'clay', bkDark: false } },
   savePersist() { }, render() { }, clearSel() { }, clearTimeout, setTimeout, tr: zh => zh, I18N: {}, posNow: () => 0, seekTo() { },
   flashNote: s => log.notes.push(s), normPath: p => p.toLowerCase().replace(/\//g, '\\'),
   invoke: async c => { if (reply[c] instanceof Error) throw reply[c].message; return reply[c]; },
@@ -30,6 +30,15 @@ const plain = v => JSON.parse(JSON.stringify(v));
   assert.ok(!JSON.stringify(shared).includes('abc') && S.boards.list[0].items[0].img === 'abc');
   shared.boards.list[0].items[0].img = 'abc';
   assert.ok(!('img' in M.lookParse(plain(shared)).boards.list[0].items[0]));
+  S.boards = null;
+
+  S.boards = { v: 2, active: 'p1', list: [{ id: 'p1', name: 'a', items: [{ id: 'i1', type: 'mood', text: '秘密', date: '2026-12-28', mood: 'joy' }, { id: 'i2', type: 'clock' }] }],
+    side: { active: 's1', list: [{ id: 's1', name: 'a', items: [{ id: 'si1', type: 'mood', text: '副屏秘密', date: '2027-01-02' }, { id: 'si3', type: 'photo', img: 'abc' }] }] } };
+  const exported = JSON.stringify(M.lookData([]).look);
+  assert.ok(!/秘密|2026-12-28|2027-01-02|mood|abc/.test(exported), exported);
+  assert.strictEqual(S.boards.list[0].items.length, 2);
+  const back = M.lookParse(JSON.parse(exported)).boards;
+  assert.deepStrictEqual([back.list[0].items.length, back.side.list[0].items.length], [1, 1]);
   S.boards = null;
 
   S.settings.deck = { ...M.deckDefaults(), arm: 'curve', plat: 'marble' };

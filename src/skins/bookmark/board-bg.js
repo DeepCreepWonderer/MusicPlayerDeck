@@ -2,6 +2,14 @@ function bkBgVars(bg) {
   if (!bg) return;
   bg.style.setProperty('--blur', S.settings.deck.blur + 'px');
   bg.style.setProperty('--dim', S.settings.deck.dim / 100);
+  bg.querySelectorAll('.bd-bg-l:not(.bd-out)').forEach(bkBgPos);
+}
+function bkBgPos(layer) {
+  const d = S.settings.deck;
+  if (layer._key !== `img|${d.fit}|${d.imgV}`) return;
+  layer.style.setProperty('--px', d.bgX + '%');
+  layer.style.setProperty('--py', d.bgY + '%');
+  layer.style.setProperty('--pz', d.bgZ / 100);
 }
 function bkBgSync() {
   if (S.mini) return bkMiniCover();
@@ -81,6 +89,89 @@ function bkBgSwap(bg, key, imgs) {
   layer.className = 'bd-bg-l';
   layer._key = key;
   layer.append(...imgs);
+  bkBgPos(layer);
   bg.append(layer);
   if (!still) layer.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+}
+
+function bkBgAdjust(on) {
+  S.bgAdjust = on ? { view: S.view, side: S.side.on } : null;
+  if (on) S.boardAdd = S.boardSel = null;
+  renderNow();
+  app.querySelector(on ? '.bd-adj' : '[data-fk="lk:adj"], [data-fk="bd:adj"]')?.focus();
+}
+function bkBgAdjustHtml() {
+  const z = Math.round(S.settings.deck.bgZ), t = tr('调整照片', 'Adjust photo');
+  return `<div class="bd-adj" role="group" aria-label="${t}" aria-describedby="bd-adj-hint" tabindex="0" data-fk="bg:surface" onpointerdown="bkBgDown(event)" onwheel="bkBgZoomBy(-Math.sign(event.deltaY)*5)" onkeydown="bkBgKeys(event)">
+    <div class="bd-adj-bar">
+      <p id="bd-adj-hint">${tr('拖动移动照片，滚轮缩放；某个方向拖不动时先放大', 'Drag to move, scroll to zoom. Zoom in if one direction is stuck.')}</p>
+      <label>${tr('缩放', 'Zoom')}<input type="range" min="100" max="300" value="${z}" data-fk="bg:zoom" style="--v:${(z - 100) / 2}%" oninput="bkBgSet('bgZ',+this.value)" onchange="savePersist()"><span>${z}%</span></label>
+      <button type="button" class="btn" data-fk="bg:reset" onclick="bkBgReset()">${tr('复位', 'Reset')}</button>
+      <button type="button" class="btn" data-fk="bg:done" onclick="bkBgAdjust(false)">${tr('完成', 'Done')}</button>
+    </div>
+  </div>`;
+}
+function bkBgSet(k, v) {
+  const d = S.settings.deck, [min, max] = k === 'bgZ' ? [100, 300] : [0, 100];
+  d[k] = Math.round(Math.max(min, Math.min(max, v)) * 100) / 100;
+  bkBgVars(app.querySelector('.bd-bg'));
+  const zoom = app.querySelector('[data-fk="bg:zoom"]'), z = Math.round(d.bgZ);
+  if (!zoom) return;
+  zoom.value = z;
+  zoom.style.setProperty('--v', (z - 100) / 2 + '%');
+  zoom.nextElementSibling.textContent = z + '%';
+}
+function bkBgZoomBy(step) {
+  bkBgSet('bgZ', S.settings.deck.bgZ + step);
+  savePersist();
+}
+function bkBgReset() {
+  Object.assign(S.settings.deck, { bgX: 50, bgY: 50 });
+  bkBgSet('bgZ', 100);
+  savePersist();
+}
+function bkBgSlack() {
+  const img = app.querySelector('.bd-bg-l:not(.bd-out) :is(.bd-bg-a, .bd-bg-c)');
+  if (!img?.naturalWidth) return null;
+  const z = S.settings.deck.bgZ / 100, w = img.offsetWidth, h = img.offsetHeight;
+  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  return [z * s * img.naturalWidth - w, z * s * img.naturalHeight - h];
+}
+function bkBgMove(from, dx, dy) {
+  const slack = bkBgSlack();
+  if (!slack) return;
+  if (slack[0] > .5) bkBgSet('bgX', from[0] - dx / slack[0] * 100);
+  if (slack[1] > .5) bkBgSet('bgY', from[1] - dy / slack[1] * 100);
+}
+function bkBgDown(e) {
+  if (e.button !== 0 || e.target !== e.currentTarget || S.boardDrag) return;
+  e.preventDefault();
+  e.currentTarget.focus();
+  const d = S.settings.deck, from = [d.bgX, d.bgY], x0 = e.clientX, y0 = e.clientY;
+  S.boardDrag = true;
+  const move = v => {
+    if (v.pointerId !== e.pointerId) return;
+    if (!v.buttons) return up();
+    bkBgMove(from, v.clientX - x0, v.clientY - y0);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    ['pointerup', 'pointercancel', 'blur'].forEach(n => window.removeEventListener(n, up));
+    S.boardDrag = false;
+    savePersist(); renderFlush();
+  };
+  window.addEventListener('pointermove', move);
+  ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, up));
+}
+function bkBgKeys(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (['+', '=', '-'].includes(e.key)) bkBgZoomBy(e.key === '-' ? -5 : 5);
+  else {
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!dir || e.target !== e.currentTarget) return;
+    const d = S.settings.deck, step = e.shiftKey ? 40 : 10;
+    bkBgMove([d.bgX, d.bgY], dir[0] * step, dir[1] * step);
+    savePersist();
+  }
+  e.preventDefault(); e.stopPropagation();
 }

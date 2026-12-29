@@ -79,18 +79,20 @@ function bkDarkSync() {
   } catch (e) { }
 })();
 const bkStageOn = () => !S.mini;
-const bkPanelOn = () => !S.mini && !S.side.on && S.view !== 'board';
+const bkPanelOn = () => !S.mini && !S.bgAdjust && S.view !== 'board';
 function bkPanelHtml() {
   return `<aside class="bd-pan${S.view === 'look' ? ' bd-lk' : ''}" id="bk-pan"><button type="button" class="icon-btn bd-x" data-fk="pan:close" onclick="${S.view === 'look' ? 'bkLookClose()' : "A.go('board')"}" aria-label="回到唱台" title="回到唱台">${BK_ICON.close}</button>${bkMainHtml()}</aside>`;
 }
 function bkViewHtml() {
   bkSyncRootTheme();
   bkCoverAccent();
+  const adj = S.bgAdjust;
+  if (adj && (S.mini || adj.view !== S.view || adj.side !== S.side.on || S.settings.deck.bg !== 'img')) S.bgAdjust = null;
   if (S.mini) return bkMiniView();
   const { theme, accent } = document.documentElement.dataset;
-  if (S.view !== 'board') { S.boardEdit = false; S.boardAdd = null; S.boardConfirm = null; S.boardSel = null; S.boardLayouts = false; }
+  if (S.view !== 'board') { if (S.boardEdit) boardSideEnd(); S.boardEdit = false; S.boardAdd = null; S.boardConfirm = null; S.boardSel = null; S.boardLayouts = false; }
   return cShell('app-frame desk c-bk c-wide c-board nobar' + (S.side.on ? ' bd-side' : ''), ` data-theme="${theme}" data-accent="${accent}"` + (S.side.on ? ` data-side="${S.side.ratio}"` : ''),
-    '<div class="bd-bg" aria-hidden="true"></div>' + bkTitlebar() + bkBoardView() + (bkPanelOn() ? bkPanelHtml() : '') + bkOverlaysHtml());
+    '<div class="bd-bg" aria-hidden="true"></div>' + bkTitlebar() + bkBoardView() + (bkPanelOn() ? bkPanelHtml() : '') + (S.bgAdjust ? bkBgAdjustHtml() : '') + bkOverlaysHtml());
 }
 
 let _bkLastView = null;
@@ -101,8 +103,8 @@ const _bkCloseAddMenu = CoreActions.closeAddMenu;
 CoreActions.closeAddMenu = () => {
   const kind = String(S.addMenu.kind);
   _bkCloseAddMenu();
-  app.querySelectorAll('.bd-foot [aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
-  if (kind.startsWith('bd-') && document.activeElement === document.body) app.querySelector(`[data-fk="bd:${kind.slice(3)}"]`)?.focus({ preventScroll: true });
+  app.querySelectorAll('.bd-foot [aria-haspopup], .titlebar [aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (kind.startsWith('bd-') && document.activeElement === document.body) app.querySelector(`[data-fk="bd:${S.side.on ? 'more' : kind.slice(3)}"]`)?.focus({ preventScroll: true });
 };
 function bkGraftView(html, sels, shells = []) {
   const tmp = document.createElement('div');
@@ -147,7 +149,6 @@ function bkSyncAttrs(live, fresh) {
 }
 
 function bkRenderView() {
-  if (S.side.on && S._miniTimer && !miniBusy && (S.view !== 'board' || S.boardLayouts || S.eqOpen || S.queueOpen)) A.exitSide();
   if (!S.mini && _bkLastView === 'board' && S.view !== 'board') _bkHomeKey = document.activeElement?.dataset?.fk || '';
   if (!S.mini && (_bkLastView === 'board' || _bkLastView === 'shelf') && !['board', 'shelf', 'playlists', 'search'].includes(S.view)) {
     _bkPanFrom = _bkLastView;
@@ -188,7 +189,7 @@ function bkRenderView() {
   attachDrags();
   if (bkStageOn()) {
     const cv = app.querySelector('.bd-canvas');
-    if (!S.side.on && cv?.clientWidth && boardFixRot(boardCanvas())) cv.querySelectorAll('.bd-item').forEach(e => { const it = boardFind(e.dataset.bd); if (it) bdStyle(e, it); });
+    if (cv?.clientWidth && (S.side.on ? boardSideFit() : boardFixRot(boardCanvas()))) cv.querySelectorAll('.bd-item').forEach(e => { const it = boardFind(e.dataset.bd); if (it) bdStyle(e, boardSeen(it)); });
     bkBoardEditAttach(); bkCanvasMark(); bkBoardLive();
   }
   attachReorder('var(--accent)');
@@ -239,6 +240,7 @@ window.addEventListener('keydown', e => {
   else if (S.ly?.open || S.np.open || S.edit.open || S.plPick.open || S._bkDiagOpen) return;
   else if (S.eqOpen) A.closeEq();
   else if (S.queueOpen) A.closeQueue();
+  else if (S.bgAdjust) bkBgAdjust(false);
   else if (S.boardAdd) A.boardAddMenu(null);
   else if (bkBoardDecoOpen()) bkBoardDecoToggle(S.boardSel);
   else if (S.boardSel) A.boardSelect(null);
