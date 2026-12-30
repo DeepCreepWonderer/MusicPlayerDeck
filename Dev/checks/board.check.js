@@ -603,6 +603,41 @@ assert.ok(textFace.includes('<p translate="no">&lt;img src=x onerror=alert(1)&gt
   for (const on of [true, false]) { adj(); A.boardEdit(on); assert.strictEqual(S.bgAdjust, null); }
   adj(); A.boardMoodToday(); assert.strictEqual(S.bgAdjust, null);
   A.boardEdit(false);
+  {
+    assert.ok(M.BOARD_KEYS.share && M.BOARD_PANEL.tool.includes("share"));
+    const src = fs.readFileSync(path.join(__dirname, "../../src/core/persist.js"), "utf8").split("\n").filter(l => /share(Ratio|Caption)/.test(l)).join("\n");
+    for (const [r, c, wr, wc] of [[undefined, undefined, "9:16", true], ["1:1", false, "1:1", false], ["toString", "no", "9:16", true]]) {
+      const P = vm.createContext({ S: { settings: { shareRatio: r, shareCaption: c } }, BOARD_SHARE: M.BOARD_SHARE });
+      vm.runInContext(src, P);
+      same(P.S.settings, { shareRatio: wr, shareCaption: wc });
+    }
+    const log = [], H = vm.createContext({
+      window: {}, Bus: { on() {}, emit() {} }, app: { addEventListener() {}, querySelector: () => null }, addEventListener() {},
+      S: { settings: { shareRatio: "1:1", shareCaption: true } }, I18N: {}, tr: zh => zh, render() {}, renderNow() {}, savePersist() {},
+      document: { createElement: () => ({}), activeElement: null, body: {}, querySelector: () => null },
+      invoke: async (c, a) => { log.push(c + ":" + a.to); if (H.openFails) throw "打不开"; },
+    });
+    const look = fs.readFileSync(path.join(__dirname, "../../src/skins/bookmark/board-look.js"), "utf8");
+    vm.runInContext(look.slice(look.indexOf("let _bkShotBusy"), look.indexOf("const BK_LOOK_FILTER")), H);
+    let done;
+    H.bkShotRun = (ratio, caption) => (log.push("copy:" + ratio + ":" + caption), new Promise((ok, no) => { done = { ok, no }; }));
+    const go = async (to, fail) => {
+      log.length = 0; H.S.share = { msg: "" };
+      const first = H.bkShareGo(to);
+      await H.bkShareGo("x"); await H.bkShareGo(to);
+      fail ? done.no("复制失败") : done.ok();
+      await first;
+      return H.S.share.msg;
+    };
+    assert.match(await go("x"), /按 Ctrl\+V/); same(log, ["copy:1:1:true", "share_open:x"]);
+    assert.strictEqual(await go("wechat", true), "复制失败"); same(log, ["copy:1:1:true"]);
+    assert.match(await go("copy"), /按 Ctrl\+V/); same(log, ["copy:1:1:true"]);
+    H.openFails = true;
+    assert.strictEqual(await go("facebook"), "图已复制，浏览器没打开");
+    assert.match(await go("wechat"), /没找到微信/);
+    assert.match(H.bkShareCaptionCss(414, 736), /\.bd-disc\{scale:/);
+    for (const [w, h] of [[720, 720], [800, 500]]) assert.doesNotMatch(H.bkShareCaptionCss(w, h), /bd-disc/);
+  }
   const rs = fs.readFileSync(path.join(__dirname, '../../src/skins/bookmark/render.js'), 'utf8');
   const from = rs.indexOf("window.addEventListener('keydown'"), log = [];
   let esc;
@@ -610,10 +645,11 @@ assert.ok(textFace.includes('<p translate="no">&lt;img src=x onerror=alert(1)&gt
   vm.runInContext(rs.slice(from, rs.indexOf("Bus.on('progress'", from)), ctx);
   Object.assign(ctx.A = {}, { closeAddMenu: () => log.push('menu'), closeEq: () => log.push('eq'), closeQueue: () => log.push('queue') });
   Object.assign(S, { view: 'board', mini: false, menu: {}, plMenu: {}, albMenu: {}, np: {}, edit: {}, plPick: {} });
-  for (const open of [{ addMenu: { open: true } }, { eqOpen: true }, { queueOpen: true }, {}]) {
-    Object.assign(S, { addMenu: {}, eqOpen: false, queueOpen: false, bgAdjust: {} }, open);
+  ctx.bkShareClose = () => log.push("share");
+  for (const open of [{ share: {} }, { addMenu: { open: true } }, { eqOpen: true }, { queueOpen: true }, {}]) {
+    Object.assign(S, { share: null, addMenu: {}, eqOpen: false, queueOpen: false, bgAdjust: {} }, open);
     esc({ key: 'Escape' });
   }
-  same(log, ['menu', 'eq', 'queue', 'adj']);
+  same(log, ['share', 'menu', 'eq', 'queue', 'adj']);
   console.log('board.check: OK');
 })().catch(e => { console.error(e); process.exit(1); });

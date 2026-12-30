@@ -51,7 +51,7 @@ Short silent videos: [build a deck](Showcase/video/1-build-a-deck.mp4) · [three
 - **Mini player**: a small window with the cover, progress and playback buttons.
 - **Side screen**: keep your deck open in its own 9:16, 1:1 or 16:10 window, on a second monitor or a corner of your main one. Pick a size, and pin it on top if you like. You can edit it right there: it gets its own copy of your notes, so your main deck stays as it is. Background and turntable style are shared by both.
 - **Mood notes**: pick a face and write a line about your day. Moods are left out when you export a deck.
-- **Share image**: copy your deck as a 9:16, 1:1 or 16:10 picture, then paste it wherever you want to post it.
+- **Share**: turn your deck into a 9:16, 1:1 or 16:10 picture. MPDeck copies it and opens X, Facebook or WeChat, and you paste it into your post. You can also just copy it, or hand it to Windows Share. A small "Arranged with MPDeck" label is on by default and can be turned off.
 - **Lyrics**: embedded lyrics or an `.lrc` file with the same name as the song, plus a desktop lyrics window. Online lookup through [LRCLIB](https://lrclib.net) is off until you turn it on.
 - **Sound**: gapless playback, crossfade, 10-band equalizer, loudness leveling, headphone crossfeed, and shared or exclusive WASAPI output.
 - **Formats**: FLAC, ALAC, WAV, AIFF, MP3, AAC / M4A, OGG.

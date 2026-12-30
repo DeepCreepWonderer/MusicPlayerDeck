@@ -226,6 +226,7 @@ window.addEventListener('keydown', e => {
   const find = S.view === 'shelf' && el?.dataset?.sk === 'A.search' && !e.isComposing;
   if (el && !find && ((el.tagName === 'INPUT' && el.type !== 'range') || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   if (S.sidePick) A.sidePickClose();
+  else if (S.share) bkShareClose();
   else if (S.boardConfirm) A.boardAskCancel();
   else if (S.boardLayouts) A.boardLayouts(false);
   else if (S.folderConfirm) A.cancelRemoveFolder();

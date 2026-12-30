@@ -63,6 +63,7 @@ function bkPackTall(cv, w, h, u) {
 }
 const _bkSideStyle = typeof document !== 'undefined' && document.createElement('style');
 function bkSidePack() {
+  if (document.documentElement.classList.contains('bd-shot')) return;
   if (!S.side.on || S.side.ratio !== '9:16' || !app.querySelector('.bd-canvas') || activeBoard().items.some(it => it.at?.['9:16'])) return _bkSideStyle.remove();
   const cv = boardCanvas(), { s, notes } = bkPackTall(cv, innerWidth, innerHeight, cv.z * 900);
   _bkSideStyle.textContent = notes.map(({ it, sel, cx, cy }) =>
@@ -87,41 +88,107 @@ function bkShareLayout(ratio) {
   }
   return { width: rw * n, height: rh * n, css };
 }
-async function bkShotBlob(ratio) {
+function bkShareCaptionCss(width, height) {
+  const fs = Math.min(width, height) / 44;
+  const disc = height > width ? '\n.c-board .bd-disc{scale:.8;transform-origin:0 100%}\n.c-board .bd-disc[data-face="tape"]{left:calc(var(--u) * -.06)}' : '';
+  return `${disc}\nhtml::after{content:"${tr('用 MPDeck 布置', 'Arranged with MPDeck')}";position:fixed;left:${width - fs / 2}px;top:${height - fs / 2}px;transform:translate(-100%,-100%);white-space:nowrap;padding:.2em .7em;border-radius:99px;font:600 ${fs}px/1.4 var(--font-sans);color:#fff;background:rgba(0,0,0,.55);z-index:2147483647;pointer-events:none}`;
+}
+async function bkShotBlob(ratio, caption) {
   const root = document.documentElement;
   const frames = () => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 500); });
   const style = document.createElement('style');
-  root.classList.add('bd-shot');
   try {
+    if (ratio) await invoke('deck_cover', { on: true });
+    root.classList.add('bd-shot');
+    if (ratio) root.classList.add('bd-share');
     document.activeElement?.blur();
     await frames();
     let width = innerWidth, height = innerHeight;
     if (ratio) {
-      await invoke('deck_cover', { on: true });
       let css;
       ({ width, height, css } = bkShareLayout(ratio));
       if (css) _bkSideStyle.remove();
-      style.textContent = css;
+      style.textContent = css + (caption ? bkShareCaptionCss(width, height) : '');
       document.head.append(style);
       await frames();
     }
     return new Blob([await invoke('deck_shot', { width, height, page: innerWidth })], { type: 'image/png' });
   } finally {
-    style.remove(); root.classList.remove('bd-shot');
+    style.remove(); root.classList.remove('bd-shot', 'bd-share');
     bkSidePack();
     if (ratio) { await frames(); await invoke('deck_cover', { on: false }); }
   }
 }
-async function bkShotCopy(ratio) {
+async function bkShotRun(ratio, caption) {
+  const shot = bkShotBlob(ratio, caption);
+  shot.catch(() => {});
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': shot })]).catch(async () => { await shot; throw '复制失败'; });
+}
+async function bkShotCopy() {
   if (_bkShotBusy) return;
   _bkShotBusy = true;
   try {
-    const shot = bkShotBlob(ratio);
-    shot.catch(() => {});
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': shot })]).catch(async () => { await shot; throw '复制失败'; });
+    await bkShotRun();
     flashNote(tr('已复制，可直接粘贴', 'Copied, ready to paste'));
   } catch (e) { noteErr(e); }
   finally { _bkShotBusy = false; }
+}
+
+function bkShareOpen() {
+  S.share = { from: document.activeElement?.getAttribute?.('data-fk') || 'bd:more', msg: '' };
+  renderNow();
+  document.querySelector('.bk-shr [aria-pressed="true"]')?.focus({ preventScroll: true });
+}
+function bkShareClose() {
+  const from = S.share?.from;
+  S.share = null;
+  renderNow();
+  (document.querySelector(`[data-fk="${from}"]`) || document.querySelector('[data-fk="bd:more"]'))?.focus({ preventScroll: true });
+}
+function bkShareSet(key, v) {
+  S.settings[key] = v;
+  S.share.msg = '';
+  savePersist();
+  renderNow();
+}
+async function bkShareGo(to) {
+  const panel = S.share;
+  if (_bkShotBusy || !panel) return;
+  _bkShotBusy = true;
+  const { shareRatio: ratio, shareCaption: caption } = S.settings;
+  const why = e => tr(String(e), I18N[e] || String(e));
+  let msg;
+  try {
+    if (to === 'more') {
+      try {
+        const shot = bkShotBlob(ratio, caption);
+        panel.msg = tr('处理中…', 'Working…'); render();
+        await invoke('share_image', new Uint8Array(await (await shot).arrayBuffer()));
+        msg = tr('已打开 Windows 分享', 'Windows Share is open');
+      } catch (e) {
+        msg = tr(`Windows 分享没打开（${why(e)}）。已经开着就接着用，否则请改用「只复制图片」`, `Windows Share did not open (${why(e)}). If it is already open, use it; otherwise use "Copy image only"`);
+      }
+    } else {
+      const copying = bkShotRun(ratio, caption);
+      panel.msg = tr('处理中…', 'Working…'); render();
+      await copying;
+      msg = tr('图已复制，按 Ctrl+V 粘贴', 'Image copied. Paste with Ctrl+V');
+      if (to !== 'copy') {
+        try {
+          await invoke('share_open', { to });
+        } catch {
+          msg = to === 'wechat'
+            ? tr('图已复制，没找到微信，请自己打开后粘贴', 'Image copied. WeChat was not found, open it yourself and paste')
+            : tr('图已复制，浏览器没打开', 'Image copied, but the browser did not open');
+        }
+      }
+    }
+  } catch (e) { msg = why(e); }
+  finally { _bkShotBusy = false; }
+  if (S.share !== panel) return;
+  panel.msg = msg;
+  renderNow();
+  if (document.activeElement === document.body) document.querySelector(`[data-fk="share:${to}"]`)?.focus({ preventScroll: true });
 }
 
 const BK_LOOK_FILTER = () => [{ name: tr('MPDeck 布局', 'MPDeck layout'), extensions: ['mpdeck'] }];

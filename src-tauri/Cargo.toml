@@ -1,6 +1,6 @@
 [package]
 name = "simple-hifi"
-version = "1.4.0"
+version = "1.5.0"
 license = "GPL-3.0-only"
 edition = "2021"
 rust-version = "1.77"
@@ -48,7 +48,11 @@ windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dwm",
+    "ApplicationModel_DataTransfer",
+    "Foundation",
+    "Storage_Streams",
 ] }
+windows-collections = "0.2"
 
 [profile.dev]
 incremental = true

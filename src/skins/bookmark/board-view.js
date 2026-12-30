@@ -28,10 +28,11 @@ Object.assign(BD_ICON, {
   brush: 'M20 4L10 14M10 14c-3-1-5 1-5 3s-1 3-2 3c4 1 9 0 9-4 0-1-1-2-2-2z',
   layouts: 'M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z',
   camera: 'M4 7h4l2-3h4l2 3h4v13H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z',
+  share: 'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8',
 });
 const BD_KEY_ICON = {
   musiclib: 'lib', favorites: 'fav', playlists: 'list', search: 'search', now: 'now', prev: 'prev', next: 'next',
-  crate: 'crate', spine: 'lib', crossfeed: 'phones', exclusive: 'speaker', sleep: 'moon', dark: 'theme', accent: 'accent', look: 'brush', layouts: 'layouts', shot: 'camera',
+  crate: 'crate', spine: 'lib', crossfeed: 'phones', exclusive: 'speaker', sleep: 'moon', dark: 'theme', accent: 'accent', look: 'brush', layouts: 'layouts', shot: 'camera', share: 'share',
 };
 const BD_KEY_BK = { recent: 'clock', mostplayed: 'bar', settings: 'gear', draw: 'shuffle', eq: 'eq', desk: 'deskLyric' };
 const BD_KEY_ON = {
@@ -63,6 +64,7 @@ function bkBoardKey(a) {
   else if (a === 'accent') A.boardCheer();
   else if (a === 'layouts') A.boardLayouts(true);
   else if (a === 'shot') bkShotCopy();
+  else if (a === 'share') bkShareOpen();
   else if (a === 'sleep') {
     const m = boardSleepNext(S.sleep.min);
     A.setSleep(m);

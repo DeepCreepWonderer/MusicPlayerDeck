@@ -169,7 +169,7 @@ pub fn save_look(app: tauri::AppHandle, path: String, mut look: serde_json::Valu
 const PNG_HEAD: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 fn shot_scale(w: u32, h: u32, dpr: f64) -> f64 {
-    (3840.0 / (f64::from(w.max(h)) * dpr)).clamp(1.0, 8.0)
+    (3840.0 / (f64::from(w.max(h)) * dpr)).clamp(1.0, 9.0)
 }
 
 fn png_bytes(b64: &str) -> Result<Vec<u8>, String> {
@@ -304,10 +304,162 @@ pub fn deck_shot(app: tauri::AppHandle, width: u32, height: u32, page: u32) -> R
     Ok(tauri::ipc::Response::new(png_bytes(&capture_png(&win, params.to_string())?)?))
 }
 
+fn share_tmp(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    Some(app.path().app_cache_dir().ok()?.join("share-tmp"))
+}
+
+pub fn clear_share_tmp(app: &tauri::AppHandle) {
+    if let Some(dir) = share_tmp(app) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(windows)]
+fn show_share(
+    hwnd: windows::Win32::Foundation::HWND,
+    file: windows::core::AgileReference<windows::Storage::IStorageItem>,
+    done: std::sync::mpsc::Sender<windows::core::Result<()>>,
+) -> windows::core::Result<()> {
+    use std::cell::RefCell;
+    use windows::core::{factory, Ref, HSTRING};
+    use windows::ApplicationModel::DataTransfer::{DataRequestedEventArgs, DataTransferManager};
+    use windows::Foundation::TypedEventHandler;
+    use windows::Win32::UI::Shell::IDataTransferManagerInterop;
+    thread_local!(static LAST: RefCell<Option<(DataTransferManager, i64)>> = const { RefCell::new(None) });
+
+    let interop = factory::<DataTransferManager, IDataTransferManagerInterop>()?;
+    let manager: DataTransferManager = unsafe { interop.GetForWindow(hwnd)? };
+    if let Some((old, token)) = LAST.take() {
+        let _ = old.RemoveDataRequested(token);
+    }
+    let token = manager.DataRequested(&TypedEventHandler::new(move |_, args: Ref<DataRequestedEventArgs>| {
+        let data = args.ok()?.Request()?.Data()?;
+        data.Properties()?.SetTitle(&HSTRING::from("MPDeck"))?;
+        let items: windows_collections::IIterable<windows::Storage::IStorageItem> = vec![Some(file.resolve()?)].into();
+        data.SetStorageItems(&items, true)?;
+        let _ = done.send(Ok(()));
+        Ok(())
+    }))?;
+    LAST.set(Some((manager, token)));
+    unsafe { interop.ShowShareUIForWindow(hwnd) }
+}
+
+#[tauri::command(async)]
+pub fn share_image(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("图片无效".into()) };
+    if !bytes.starts_with(PNG_HEAD) {
+        return Err("图片无效".into());
+    }
+    #[cfg(windows)]
+    {
+        use tauri::Manager;
+        use windows::core::HSTRING;
+        let dir = share_tmp(&app).ok_or("存不了临时图片")?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let path = dir.join(format!("MPDeck-{stamp}.png"));
+        std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, bytes)).map_err(|_| "存不了临时图片")?;
+        let fail = |e: windows::core::Error| format!("{:#010X}", e.code().0);
+        let file = windows::Storage::StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_path()))
+            .and_then(|op| op.get())
+            .and_then(|f| windows::core::Interface::cast::<windows::Storage::IStorageItem>(&f))
+            .and_then(|item| windows::core::AgileReference::new(&item))
+            .map_err(fail)?;
+        let win = app.get_webview_window("main").ok_or("没找到窗口")?;
+        let owner = win.hwnd().map_err(|_| "没找到窗口")?.0 as isize;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let failed = tx.clone();
+        win.run_on_main_thread(move || {
+            if let Err(e) = show_share(windows::Win32::Foundation::HWND(owner as _), file, tx) {
+                let _ = failed.send(Err(e));
+            }
+        })
+        .map_err(|_| "没找到窗口")?;
+        rx.recv_timeout(std::time::Duration::from_secs(10)).map_err(|_| "系统没有响应")?.map_err(fail)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("只支持 Windows".into())
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum ShareTarget {
+    Web(&'static str),
+    WeChat,
+}
+
+fn share_target(to: &str) -> Option<ShareTarget> {
+    match to {
+        "x" => Some(ShareTarget::Web("https://x.com/intent/tweet")),
+        "facebook" => Some(ShareTarget::Web("https://www.facebook.com/")),
+        "wechat" => Some(ShareTarget::WeChat),
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn wechat_exe() -> Option<std::path::PathBuf> {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let registered = |name: &str| {
+        let key = HSTRING::from(format!(r"Software\Tencent\{name}"));
+        let mut buf = [0u16; 520];
+        let mut len = std::mem::size_of_val(&buf) as u32;
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, &key, w!("InstallPath"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut len)) }
+            .ok()
+            .ok()?;
+        let end = buf.iter().position(|c| *c == 0)?;
+        Some(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..end])))
+    };
+    let mut dirs: Vec<(std::path::PathBuf, &str)> = Vec::new();
+    for name in ["Weixin", "WeChat"] {
+        dirs.extend(registered(name).map(|d| (d, name)));
+        for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+            dirs.extend(std::env::var_os(var).map(|p| (std::path::Path::new(&p).join("Tencent").join(name), name)));
+        }
+    }
+    dirs.into_iter().map(|(d, name)| d.join(format!("{name}.exe"))).find(|p| p.is_absolute() && p.is_file())
+}
+
+#[tauri::command(async)]
+pub fn share_open(to: String) -> Result<(), String> {
+    let target = share_target(&to).ok_or("不支持的平台")?;
+    #[cfg(windows)]
+    {
+        use windows::core::{w, HSTRING};
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let what = match target {
+            ShareTarget::Web(url) => HSTRING::from(url),
+            ShareTarget::WeChat => HSTRING::from(wechat_exe().ok_or("打不开")?.as_path()),
+        };
+        let code = unsafe { ShellExecuteW(None, w!("open"), &what, None, None, SW_SHOWNORMAL) };
+        if code.0 as isize > 32 { Ok(()) } else { Err("打不开".into()) }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = target;
+        Err("只支持 Windows".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_util::TempDir;
+
+    #[test]
+    fn share_targets_are_a_fixed_list() {
+        assert_eq!(share_target("x"), Some(ShareTarget::Web("https://x.com/intent/tweet")));
+        assert_eq!(share_target("facebook"), Some(ShareTarget::Web("https://www.facebook.com/")));
+        assert_eq!(share_target("wechat"), Some(ShareTarget::WeChat));
+        for bad in ["", "X", "copy", "https://evil.example/", r"C:\Windows\System32\calc.exe"] {
+            assert_eq!(share_target(bad), None, "{bad}");
+            assert_eq!(share_open(bad.into()), Err("不支持的平台".into()));
+        }
+    }
 
     #[test]
     fn m3u_round_trip_keeps_order_and_counts_missing() {
@@ -378,7 +530,8 @@ mod tests {
         assert_eq!(shot_scale(960, 540, 2.0), 2.0);
         assert_eq!(shot_scale(2560, 1440, 2.0), 1.0);
         assert_eq!(shot_scale(270, 480, 1.0), 8.0);
-        assert_eq!(shot_scale(300, 200, 1.0), 8.0);
+        assert_eq!(shot_scale(300, 200, 1.0), 9.0);
+        assert!((shot_scale(432, 432, 1.0) * 432.0 - 3840.0).abs() < 0.01);
         assert!(png_bytes("aGk=").is_err());
         assert!(png_bytes("%%").is_err());
         assert_eq!(png_bytes("iVBORw0KGgo=").unwrap(), PNG_HEAD);

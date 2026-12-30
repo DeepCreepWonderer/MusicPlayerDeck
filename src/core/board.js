@@ -2,12 +2,12 @@ const BOARD_KEYS = {
   musiclib: '乐库', playlists: '自建歌单', now: '正在播放', toggle: '播放/暂停', prev: '上一首', next: '下一首',
   crate: '唱片箱', spine: '唱片架', draw: ['抽一张', 'Pick one'], favorites: '收藏', recent: '最近播放', mostplayed: '最常播放', search: '搜索',
   eq: '均衡器', crossfeed: ['耳机串音', 'Crossfeed'], exclusive: ['独占输出', 'Exclusive'], sleep: ['定时关闭', 'Sleep timer'],
-  desk: '桌面歌词', accent: ['换应援色', 'Cheer colour'], dark: ['深色', 'Dark'], look: '装扮唱台', layouts: ['切换布局', 'Layouts'], shot: ['复制图片', 'Copy image'], settings: '设置',
+  desk: '桌面歌词', accent: ['换应援色', 'Cheer colour'], dark: ['深色', 'Dark'], look: '装扮唱台', layouts: ['切换布局', 'Layouts'], shot: ['复制图片', 'Copy image'], share: ['分享', 'Share'], settings: '设置',
 };
 const BOARD_PANEL = {
   find: ['crate', 'spine', 'draw', 'favorites', 'recent', 'mostplayed', 'search'],
   sound: ['eq', 'crossfeed', 'exclusive', 'sleep'],
-  tool: ['desk', 'accent', 'dark', 'look', 'layouts', 'shot', 'settings'],
+  tool: ['desk', 'accent', 'dark', 'look', 'layouts', 'shot', 'share', 'settings'],
 };
 const boardSleepNext = min => [15, 30, 60].find(m => m > min) || 0;
 const BOARD_SHAPES = ['square', 'capsule', 'circle', 'fold', 'bookmark', 'arch'];

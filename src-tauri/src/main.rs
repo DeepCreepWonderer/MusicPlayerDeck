@@ -1344,6 +1344,7 @@ fn main() {
             }
         })
         .setup(move |app| {
+            share::clear_share_tmp(app.handle());
             if let Some(p) = data_file(app.handle(), "scan-cache.json") {
                 scan_cache::init(p);
             }
@@ -1498,6 +1499,8 @@ fn main() {
             share::save_look,
             share::deck_shot,
             share::deck_cover,
+            share::share_image,
+            share::share_open,
             set_eq_profile,
             confirm_exit
         ])

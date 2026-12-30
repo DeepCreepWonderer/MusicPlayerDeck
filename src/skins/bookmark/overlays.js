@@ -131,9 +131,8 @@ function bkFootPopHtml() {
     + item('theme', 'A.toggleBkDark()', S.settings.bkDark ? tr('换成浅色', 'Light mode') : tr('换成深色', 'Dark mode'))
     + item('edit', 'A.boardEdit(true)', tr('编辑便签', 'Edit notes'))
     + item('sets', 'A.boardLayouts(true)', tr('切换布局', 'Layouts'))
+    + item('share', 'bkShareOpen()', tr('分享…', 'Share…'))
     + item('shot', 'bkShotCopy()', tr('复制唱台图片', 'Copy deck image'))
-    + `<div class="bk-share" role="group" aria-label="${tr('复制分享图', 'Copy share image')}"><span aria-hidden="true">${tr('分享图', 'Share')}</span>`
-    + Object.keys(BOARD_SHARE).map(r => item('share' + r, `bkShotCopy('${r}')`, r, `role="menuitem" aria-label="${tr('复制分享图', 'Copy share image')} ${r}"`)).join('') + '</div>'
     + `<div class="bk-share" role="group" aria-label="${tr('副屏模式', 'Side screen')}"><span aria-hidden="true">${tr('副屏模式', 'Side screen')}</span>`
     + Object.keys(BOARD_SHARE).map(r => item('side' + r, `A.openSide('${r}')`, r, `role="menuitem" aria-label="${tr('副屏模式', 'Side screen')} ${r}"`)).join('') + '</div>');
 }
@@ -148,6 +147,28 @@ function bkSidePickHtml() {
     <div class="bk-modal-title">${tr('放到哪块屏幕', 'Choose a screen')}</div>
     <div class="bk-modal-body">${rows}</div>
     <div class="bk-modal-actions"><button type="button" class="btn" onclick="A.sidePickClose()">${tr('取消', 'Cancel')}</button></div>
+  </div></div>`;
+}
+function bkShareHtml() {
+  if (!S.share) return '';
+  const { shareRatio: ratio, shareCaption: cap } = S.settings;
+  const mood = activeBoard().items.some(it => it.type === 'mood');
+  const capName = tr('加小字：用 MPDeck 布置', 'Add “Arranged with MPDeck”');
+  const go = (to, label, tip) => `<button type="button" class="btn" data-fk="share:${to}" onclick="bkShareGo('${to}')">${label}${tip ? `<small>${tip}</small>` : ''}</button>`;
+  return `<div class="bk-modal-mask" onclick="bkShareClose()"><div class="bk-modal bk-shr" role="dialog" aria-modal="true" aria-label="${tr('分享', 'Share')}" onclick="event.stopPropagation()" onkeydown="bkFootKey(event)">
+    <div class="bk-shr-head"><div class="bk-modal-title">${tr('分享', 'Share')}</div><button type="button" class="btn" data-fk="share:close" onclick="bkShareClose()">${tr('关闭', 'Close')}</button></div>
+    <div class="bk-shr-body" data-dlg-scroll>
+      <div class="bk-pillbar" role="group" aria-label="${tr('比例', 'Ratio')}">${Object.keys(BOARD_SHARE).map(r => `<button type="button" class="u-btn bk-pill${r === ratio ? ' on' : ''}" data-fk="share:r${r}" aria-pressed="${r === ratio}" onclick="bkShareSet('shareRatio','${r}')">${r}</button>`).join('')}</div>
+      <div class="bk-shr-row"><span>${capName}</span><button type="button" class="bk-toggle${cap ? ' on' : ''}" role="switch" aria-checked="${cap}" aria-label="${capName}" data-fk="share:cap" onclick="bkShareSet('shareCaption', ${!cap})"><span class="bk-toggle-knob"></span></button></div>
+      <p>${tr('会替换剪贴板里的内容。打开后按 Ctrl+V 粘贴。', 'This replaces your clipboard. After the app opens, paste with Ctrl+V.')}</p>
+      ${mood ? `<p class="bk-shr-mood">${tr('图里会拍到心情便签', 'Your mood note will be in the picture')}</p>` : ''}
+      <div class="bk-shr-go">${go('copy', tr('只复制图片', 'Copy image only'))
+        + go('wechat', tr('微信', 'WeChat'), tr('朋友圈推荐 9:16', '9:16 suggested for Moments'))
+        + go('x', 'X', tr('推荐 16:10', '16:10 suggested'))
+        + go('facebook', 'Facebook', tr('推荐 16:10', '16:10 suggested'))
+        + go('more', tr('更多…', 'More…'), tr('Windows 分享', 'Windows Share'))}</div>
+    </div>
+    <div class="bk-shr-msg" role="status">${esc(S.share.msg)}</div>
   </div></div>`;
 }
 function bkAddMenuHtml() {
@@ -185,5 +206,5 @@ function bkEditHtml() {
   </div></div>`;
 }
 function bkOverlaysHtml() { return lyRootHtml(); }
-Bus.on('dialog', kind => ({ np: bkNewPlaylistHtml, plPick: bkPlPickHtml, edit: bkEditHtml, folder: bkFolderConfirmHtml, plDel: bkPlDeleteConfirmHtml, clear: bkClearRemovedConfirmHtml, reset: bkResetConfirmHtml, look: bkLookConfirmHtml, diag: bkDiagHtml, sidePick: bkSidePickHtml })[kind]());
+Bus.on('dialog', kind => ({ np: bkNewPlaylistHtml, plPick: bkPlPickHtml, edit: bkEditHtml, folder: bkFolderConfirmHtml, plDel: bkPlDeleteConfirmHtml, clear: bkClearRemovedConfirmHtml, reset: bkResetConfirmHtml, look: bkLookConfirmHtml, diag: bkDiagHtml, sidePick: bkSidePickHtml, share: bkShareHtml })[kind]());
 Bus.on('menu', kind => ({ menu: bkCtxMenuHtml, albMenu: bkAlbMenuHtml, plMenu: bkPlMenuHtml, addMenu: bkAddMenuHtml })[kind]());

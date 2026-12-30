@@ -73,6 +73,7 @@ const Overlay = (() => {
     ['look', () => S.lookImport && 'look'],
     ['diag', () => S._bkDiagOpen && 'diag'],
     ['sidePick', () => S.sidePick && 'sidePick'],
+    ['share', () => S.share && 'share'],
   ];
   const host = document.createElement('div');
   host.className = 'ov-host';
@@ -128,7 +129,12 @@ const Overlay = (() => {
       dlg = { key, layer };
     } else {
       el.classList.add('ov-still');
-      dlg.layer.firstElementChild.replaceWith(el);
+      const old = dlg.layer.firstElementChild;
+      const fk = old.contains(document.activeElement) && document.activeElement.getAttribute('data-fk');
+      const top = old.querySelector('[data-dlg-scroll]')?.scrollTop;
+      old.replaceWith(el);
+      if (top) el.querySelector('[data-dlg-scroll]').scrollTop = top;
+      if (fk) el.querySelector(`[data-fk="${fk}"]`)?.focus({ preventScroll: true });
     }
     dlg.sig = sig;
     translateDom(dlg.layer);

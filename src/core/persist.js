@@ -12,6 +12,8 @@ function applyPersistData(d) {
   if (S.settings.shelfView !== 'crate') S.settings.shelfView = 'grid';
   if (!MINI_SIZES.includes(S.settings.miniSize)) S.settings.miniSize = MINI_SIZES[0];
   S.settings.deskLock = S.settings.deskLock === true;
+  if (!Object.keys(BOARD_SHARE).includes(S.settings.shareRatio)) S.settings.shareRatio = '9:16';
+  S.settings.shareCaption = S.settings.shareCaption !== false;
   if (!['off', 'battery', 'always'].includes(S.settings.powerSave)) S.settings.powerSave = 'battery';
   if (!DESK_SIZES.includes(S.settings.deskSize)) S.settings.deskSize = 30;
   if (!DESK_COLORS.includes(S.settings.deskColor)) S.settings.deskColor = '';
