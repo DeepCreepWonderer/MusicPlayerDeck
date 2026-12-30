@@ -14,9 +14,10 @@ Get `MPDeck.exe` from the [latest release](../../releases/latest). There is no i
 
 It needs 64-bit Windows with WebView2, which is already part of Windows 11. The file is compiled on GitHub from the source code in this repository. It is not code-signed, so Windows may show an "unknown publisher" warning the first time you open it.
 
-## What's new in 1.5.0
+## What's new in 1.5.1
 
-- **New**: a Share panel. Pick 9:16, 1:1 or 16:10, and MPDeck copies the picture and opens WeChat, X or Facebook for you to paste.
+- **Fixed**: the window no longer flickers when you share.
+- **Faster**: share pictures are ready sooner. The image files are about 50% larger; the pictures look the same.
 - **Not tested yet**: opening WeChat on a PC that has it installed. If it doesn't open, the picture should still be on your clipboard, so you can open WeChat yourself and paste.
 
 Earlier versions are on the [releases page](../../releases).

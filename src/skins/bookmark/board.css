@@ -368,7 +368,7 @@
 .c-board.bd-side { --fmin: 12px; }
 .c-board.bd-side .bd-stage { --idle: 1; }
 
-html.bd-shot *, html.bd-shot *::before, html.bd-shot *::after { transition: none !important; }
+html:is(.bd-shot, .bd-still) *, html:is(.bd-shot, .bd-still) *::before, html:is(.bd-shot, .bd-still) *::after { transition: none !important; }
 html.bd-shot :is(.ov-host, .drw-host, .bd-adj, .titlebar-actions, .bd-foot, .bd-fold, .bd-under, .bd-empty, .bd-pan, .bk-modal-mask, .drop-tip, .rord-ghost) { opacity: 0 !important; }
 html.bd-shot .bd-stage .bd-item { opacity: 1 !important; }
 html.bd-shot .bd-stage, html.bd-shot .bd-stage * { pointer-events: none !important; }

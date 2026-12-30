@@ -98,7 +98,7 @@ async function bkShotBlob(ratio, caption) {
   const frames = () => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 500); });
   const style = document.createElement('style');
   try {
-    if (ratio) await invoke('deck_cover', { on: true });
+    if (ratio) { await frames(); await invoke('deck_cover', { on: true }); }
     root.classList.add('bd-shot');
     if (ratio) root.classList.add('bd-share');
     document.activeElement?.blur();
@@ -114,9 +114,15 @@ async function bkShotBlob(ratio, caption) {
     }
     return new Blob([await invoke('deck_shot', { width, height, page: innerWidth })], { type: 'image/png' });
   } finally {
+    root.classList.add('bd-still');
     style.remove(); root.classList.remove('bd-shot', 'bd-share');
     bkSidePack();
-    if (ratio) { await frames(); await invoke('deck_cover', { on: false }); }
+    await frames();
+    root.classList.remove('bd-still');
+    if (ratio) {
+      await new Promise(r => setTimeout(r, 300));
+      await invoke('deck_cover', { on: false });
+    }
   }
 }
 async function bkShotRun(ratio, caption) {
@@ -158,20 +164,18 @@ async function bkShareGo(to) {
   const { shareRatio: ratio, shareCaption: caption } = S.settings;
   const why = e => tr(String(e), I18N[e] || String(e));
   let msg;
+  panel.msg = tr('处理中…', 'Working…'); renderNow();
   try {
     if (to === 'more') {
       try {
         const shot = bkShotBlob(ratio, caption);
-        panel.msg = tr('处理中…', 'Working…'); render();
         await invoke('share_image', new Uint8Array(await (await shot).arrayBuffer()));
         msg = tr('已打开 Windows 分享', 'Windows Share is open');
       } catch (e) {
         msg = tr(`Windows 分享没打开（${why(e)}）。已经开着就接着用，否则请改用「只复制图片」`, `Windows Share did not open (${why(e)}). If it is already open, use it; otherwise use "Copy image only"`);
       }
     } else {
-      const copying = bkShotRun(ratio, caption);
-      panel.msg = tr('处理中…', 'Working…'); render();
-      await copying;
+      await bkShotRun(ratio, caption);
       msg = tr('图已复制，按 Ctrl+V 粘贴', 'Image copied. Paste with Ctrl+V');
       if (to !== 'copy') {
         try {

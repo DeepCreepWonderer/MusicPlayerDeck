@@ -276,7 +276,9 @@ fn capture_png(win: &tauri::WebviewWindow, params: String) -> Result<String, Str
     })
     .map_err(|_| "截图失败")?;
     let got = rx.recv_timeout(std::time::Duration::from_secs(15));
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    if cover.load(SeqCst) != 0 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     let _ = win.run_on_main_thread(move || drop_cover(cover.load(SeqCst)));
     let json = got.map_err(|_| "截图超时")?.ok_or("截图失败")?;
     let v: serde_json::Value = serde_json::from_str(&json).map_err(|_| "截图失败")?;
@@ -299,6 +301,7 @@ pub fn deck_shot(app: tauri::AppHandle, width: u32, height: u32, page: u32) -> R
     let dpr = (f64::from(win.inner_size().map_err(|_| "截图失败")?.width) / f64::from(page)).max(1.0);
     let params = serde_json::json!({
         "format": "png",
+        "optimizeForSpeed": true,
         "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": shot_scale(width, height, dpr) },
     });
     Ok(tauri::ipc::Response::new(png_bytes(&capture_png(&win, params.to_string())?)?))

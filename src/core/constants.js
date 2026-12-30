@@ -47,7 +47,7 @@ const PRESETS = {
   '低音': [7, 6, 4, 2, 0, 0, 0, 0, 0, 0],
 };
 const MIN_WIN_W = 720, MIN_WIN_H = 480;
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const BK_ACCENTS = [['clay', '赭石红', '#A63D2A'], ['indigo', '靛青', '#2F4858'], ['forest', '墨绿', '#3C5A45']];
 const AUDIO_EXTS = ['flac', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'aiff', 'aif', 'alac'];
 const FREQS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
